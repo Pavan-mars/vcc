@@ -87,15 +87,20 @@ def _live_answer(engine, question, market):
     if engine["id"] == "gemini":
         out = llm.gemini_grounded(model, messages, key)
         if out.get("text"):
-            return out
-        return llm.chat(engine["base_url"], model, messages, api_key=key, timeout=LIVE_TIMEOUT)
+            return {**out, "searched": True}
+        # The plain endpoint has no search grounding: the answer is live but not from a web search.
+        return {**llm.chat(engine["base_url"], model, messages, api_key=key, timeout=LIVE_TIMEOUT), "searched": False}
     extra = None
     if engine["id"] == "chatgpt":
         loc = {"user_location": {"type": "approximate", "approximate": {"country": country}}} if country else {}
         extra = {"web_search_options": loc}
     elif engine["id"] == "perplexity" and country:
         extra = {"web_search_options": {"user_location": {"country": country}}}
-    return llm.chat(engine["base_url"], model, messages, api_key=key, timeout=LIVE_TIMEOUT, extra=extra)
+    out = llm.chat(engine["base_url"], model, messages, api_key=key, timeout=LIVE_TIMEOUT, extra=extra)
+    # Perplexity's sonar models always search. ChatGPT searched unless its search options were
+    # refused and the call was repeated without them on a model that is not a search model.
+    searched = engine["id"] == "perplexity" or not out.get("bare") or "search" in model
+    return {**out, "searched": searched}
 
 
 LIVE_TIMEOUT = float(os.environ.get("AEO_LIVE_TIMEOUT", "30"))
@@ -115,7 +120,8 @@ def probe(client_id, q, engine, market, week, run=0):
         return {"error": "no live access to this engine"}
     out = _live_answer(engine, q["text"], market)
     if out.get("text"):
-        return {"text": out["text"], "citations": out["citations"], "mode": "live"}
+        return {"text": out["text"], "citations": out["citations"], "mode": "live",
+                "searched": bool(out.get("searched"))}
     return {"error": out.get("error") or "empty answer"}
 
 

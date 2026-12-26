@@ -11,6 +11,10 @@ from html import escape as e
 def _bars(rows, label, value, accent, mark=None, unit="%"):
     out = []
     for r in rows:
+        if r[value] is None:   # nothing recorded: say so instead of drawing a zero bar
+            out.append(f'<tr><td class="n">{e(str(r[label]))}</td><td class="b"></td>'
+                       f'<td class="v" style="white-space:nowrap">not measured</td></tr>')
+            continue
         strong = mark and r.get(mark)
         out.append(f'<tr><td class="n">{"<b>" if strong else ""}{e(str(r[label]))}{"</b>" if strong else ""}</td>'
                    f'<td class="b"><i style="width:{max(0, min(100, r[value]))}%;'

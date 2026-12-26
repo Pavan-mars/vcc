@@ -80,7 +80,9 @@ def source_map(client, probes):
     return {"samples": len(answered), "with_sources": with_sources, "sources": out[:20],
             "targets": [{"domain": r["domain"], "answers": r["without_brand"], "engines": r["engines"]}
                         for r in targets],
-            "own_pct": _pct(sum(r["cited"] for r in out if r["own"]), len(answered))}
+            # Counted per answer, so one that cites the main site and a subdomain counts once.
+            "own_pct": _pct(sum(any(engines.is_own(client, c) for c in p.get("citations") or [] if c)
+                                for p in answered), len(answered))}
 
 
 def pillars(client, probes, briefs):

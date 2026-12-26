@@ -3,9 +3,10 @@
 The store is split into small keys: one per client, per user, per weekly run, per conversation,
 per audit event, and one per client for each kind of record (leads, briefs and so on). Only keys
 whose content changed are written, so two server instances working on different things do not
-overwrite each other. When another instance has written in between, this one reloads after its
-own write and picks those changes up. Two instances changing the same record at the same moment
-is still last-writer-wins.
+overwrite each other. A change is committed with save(strict=True): if another instance has
+written since this one last read, nothing is written, this one reloads, and the caller runs its
+change again on the fresh state. Callers hold the service lock around load, save and their own
+changes to the store.
 """
 import hashlib
 import json
@@ -20,8 +21,8 @@ _local = {"version": -1}
 USERS = {}             # username -> record; owned by the sign-in module, stored here
 SECRETS = {}           # server-side secrets such as the session signing key
 
-PER_CLIENT_KEYS = ("week", "crm", "leads", "shipped", "briefs", "changes", "scores", "qseq", "discovery")
-AUDIT_KEEP = 2000
+PER_CLIENT_KEYS = ("week", "crm", "leads", "shipped", "briefs", "changes", "scores", "qseq", "discovery", "missed")
+AUDIT_KEEP = audit.KEEP
 
 
 def _dump():
@@ -46,31 +47,38 @@ def _dump():
     return {k: json.dumps(v, separators=(",", ":")) for k, v in out.items()}
 
 
-def save():
-    """Write whatever changed since the last save. Safe to call after every request."""
+def save(strict=False):
+    """Write whatever changed since the last save. Safe to call after every request.
+
+    Returns False only in strict mode, when another instance wrote first: nothing was written, the
+    store was reloaded, and the caller should make its change again."""
     if not persist.enabled():
-        return
+        return True
     texts = _dump()
     hashes = {k: hashlib.sha1(t.encode()).hexdigest() for k, t in texts.items()}
     changed = {k: texts[k] for k in texts if _saved.get(k) != hashes[k]}
     gone = [k for k in _saved if k not in texts]
     if not changed and not gone:
-        return
-    found, new_version = persist.write(changed, gone)
+        return True
+    found, new_version = persist.write(changed, gone, expect=_local["version"] if strict else None)
+    if new_version is None:
+        load()   # another instance wrote first: drop this change and start from what is stored
+        return False
     if found != _local["version"]:
         load()   # another instance wrote since this one last read: merge its records in
-        return
+        return True
     _local["version"] = new_version
     for key in gone:
         _saved.pop(key, None)
     _saved.update({k: hashes[k] for k in changed})
+    return True
 
 
 def load():
     """Replace the in-memory store with what is in durable storage. False when nothing is stored yet."""
     if not persist.enabled():
         return False
-    raw = persist.read_all()
+    raw = {k: v for k, v in persist.read_all().items() if not k.startswith(persist.CLAIM)}
     if "meta" not in raw:
         return False
     data = {k: json.loads(v) for k, v in raw.items() if k != persist.VERSION_KEY}

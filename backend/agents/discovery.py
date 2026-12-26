@@ -22,6 +22,7 @@ class DiscoveryState(TypedDict, total=False):
     generated_by: str
     raw_count: int
     proposed: int
+    priority_note: str
 
 
 # (stage, persona, template). Placeholders: {brand} {scope} {vertical} {rival} {rival2} {staff}
@@ -165,7 +166,13 @@ def select_priority(state):
         if len(picked) >= want:
             break
         picked.add(c["id"])
-    return {"candidates": [{**c, "priority": c["id"] in picked} for c in cands], "proposed": len(picked)}
+    note = ""
+    if len(picked) < PRIORITY_MIN:   # too few candidates for the usual set: say so instead of padding it
+        note = (f"Only {len(cands)} distinct candidates could be generated for this client, so the priority set "
+                f"is {len(picked)}, below the usual {PRIORITY_MIN} to {PRIORITY_MAX}. Add fit criteria or "
+                f"competitors, or connect an agent model, to widen it.")
+    return {"candidates": [{**c, "priority": c["id"] in picked} for c in cands], "proposed": len(picked),
+            "priority_note": note}
 
 
 def build_graph():

@@ -26,12 +26,15 @@ def chat(base_url, model, messages, api_key="", timeout=60.0, temperature=0.2, e
         if "search" not in model:   # search models take no temperature
             payload["temperature"] = temperature
         r = httpx.post(url, headers=headers, json=payload, timeout=timeout)
+        bare = False
         if r.status_code == 400 and len(payload) > 2:
+            bare = True
             r = httpx.post(url, headers=headers, json={"model": model, "messages": messages}, timeout=timeout)
         r.raise_for_status()
         body = r.json()
         message = body["choices"][0]["message"]
-        return {"text": message.get("content") or "", "citations": _citations(body, message)}
+        # `bare` tells the caller the provider options (web search among them) were not applied.
+        return {"text": message.get("content") or "", "citations": _citations(body, message), "bare": bare}
     except Exception as exc:  # network, auth, schema: all mean "not available"
         return {"error": f"{type(exc).__name__}: {exc}"[:200]}
 

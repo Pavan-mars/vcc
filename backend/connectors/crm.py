@@ -9,6 +9,7 @@ import os
 import httpx
 
 from ..config import CRMS
+from ..store import persist
 
 
 def _summary(lead):
@@ -94,18 +95,30 @@ def _record_id(response):
     return response.headers.get("OData-EntityId")
 
 
-def push(crm_id, lead):
+def push(crm_id, lead, idem=None):
+    """Send a lead to the CRM. With `idem` (one value per conversation) the push is claimed in
+    shared storage first, so a second handler or a retry after a crash does not send it again;
+    a push that fails gives the claim back so the next message can retry."""
     crm = next(c for c in CRMS if c["id"] == crm_id)
     payload = build_payload(crm_id, lead)
     base, token = os.environ.get(crm["env"] + "_BASE_URL"), os.environ.get(crm["env"] + "_TOKEN")
     result = {"crm": crm["name"], "endpoint": "POST " + crm["path"], "payload": payload}
     if not is_live(crm):
         return {**result, "mode": "dry-run", "detail": "No sandbox credentials configured"}
+    # An unfinished claim older than two minutes belongs to a handler that stopped mid-push.
+    if idem and not persist.claim("push:" + idem, ttl=120):
+        return {**result, "mode": "duplicate", "detail": "Already sent to the CRM for this conversation"}
+    headers = {"Authorization": f"{crm.get('auth_scheme', 'Bearer')} {token}"}
+    if idem:
+        headers["Idempotency-Key"] = idem   # honoured by CRMs that support it, ignored by the rest
     try:
-        r = httpx.post(base.rstrip("/") + crm["path"], json=payload, timeout=20,
-                       headers={"Authorization": f"{crm.get('auth_scheme', 'Bearer')} {token}"})
+        r = httpx.post(base.rstrip("/") + crm["path"], json=payload, timeout=20, headers=headers)
         ok = 200 <= r.status_code < 300
-        return {**result, "mode": "live" if ok else "failed", "detail": f"HTTP {r.status_code}",
-                "record_id": _record_id(r) if ok else None, "response": r.text[:400]}
     except Exception as exc:
+        if idem:
+            persist.release("push:" + idem)
         return {**result, "mode": "failed", "detail": str(exc)[:200]}
+    if idem:
+        (persist.finish if ok else persist.release)("push:" + idem)
+    return {**result, "mode": "live" if ok else "failed", "detail": f"HTTP {r.status_code}",
+            "record_id": _record_id(r) if ok else None, "response": r.text[:400]}

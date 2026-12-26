@@ -37,8 +37,8 @@ Live paths are implemented but have not been exercised against real endpoints ye
 | Open-source agent model (Ollama, vLLM, any OpenAI-compatible server) | `AGENT_LLM_BASE_URL` (default `http://localhost:11434/v1`), `AGENT_LLM_MODEL`, `AGENT_LLM_API_KEY` |
 | Live engine probes, used only for clients onboarded as a real brand (demo clients are always simulated) | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY` (optional `*_MODEL` overrides); `AEO_LIVE_TIMEOUT` (seconds per call, default 30), `AEO_RUN_BUDGET_SECONDS` (per engine per run, default 200) |
 | CRM sandbox push | `SALESFORCE_BASE_URL` + `SALESFORCE_TOKEN`; same pattern for `DYNAMICS`, `ORACLE`, `HUBSPOT`, `ZOHO`. Add `<CRM>_CUSTOM_FIELDS=1` only when the org has the custom AEO fields |
-| Sign-in | `AEO_ADMIN_USER` (default `admin`), `AEO_ADMIN_PASSWORD`, `AEO_SECRET` (signs session cookies) |
-| Storage | `DATABASE_URL` for PostgreSQL (needs `pip install "psycopg[binary]"`); otherwise SQLite at `data/aeo.db` or `AEO_DB_PATH`. `AEO_PERSIST=0` keeps everything in memory |
+| Sign-in | `AEO_ADMIN_USER` (default `admin`), `AEO_ADMIN_PASSWORD`, `AEO_SECRET` (signs session cookies and public chat links; without it a key is generated once and kept in storage). `AEO_TRUSTED_PROXY_HOPS`: how many proxies sit in front of the app, so rate limits use the address the proxy reports; unset, the connection's own address is used and `X-Forwarded-For` is ignored (Vercel is treated as one hop) |
+| Storage | `DATABASE_URL` for PostgreSQL (needs `pip install "psycopg[binary]"`); otherwise SQLite at `data/aeo.db` or `AEO_DB_PATH`. `AEO_PERSIST=0` keeps everything in memory. A PostgreSQL server that is not on this machine is connected with TLS and a verified certificate (`sslmode=verify-full` against the system's trusted authorities, unless the URL names its own `sslrootcert`); `AEO_DB_SSLMODE` overrides the mode for a private network, and `AEO_DB_CONNECT_TIMEOUT` (default 5 seconds) bounds the wait when the database is down |
 
 These can also go in a `.env` file at the repo root, which is not committed.
 
@@ -76,7 +76,7 @@ the re-probe names the brand; until then it stays "published, not yet verified".
 Every screen needs a sign-in. There are three roles: administrator (everything, including users and
 the demo reset), strategist (all client work) and client (read-only, limited to one client). On the
 first start with no `AEO_ADMIN_PASSWORD` set, an `admin` user is created with a generated password,
-which is written to `.env`; read it there. More users are added on the Platform tab. The API refuses
+which is written to `.env`; read it there (if `.env` cannot be written, no account is created and sign-in stays off until the password is set). More users are added on the Platform tab. A demo reset keeps staff accounts and removes the accounts of clients it removes. The API refuses
 requests from other origins. Set CRM credentials only for a sandbox org, because a qualifying
 conversation writes a lead to it.
 

@@ -141,7 +141,7 @@ body.signedout header,body.signedout nav,body.signedout main,body.signedout #dra
   <span id="mode" class="badge b-sim">Loading</span>
   <label class="sub" for="client">Client</label>
   <select id="client"></select>
-  <button id="reset" title="Return every client to week 14">Reset demo</button>
+  <button id="reset" title="Return every client to week 14. Accounts of clients added since are removed.">Reset demo</button>
   <span class="sub" id="whoami"></span><button id="signout">Sign out</button>
 </header>
 <nav id="nav">
@@ -466,7 +466,7 @@ async function loadSoa(){
   let m="";
   const open=lastChanges.filter(x=>!d.shipped.some(s=>s.engine===engName(x.engine)&&s.question===x.question));
   for(const x of open) m+=`<div class="alert"><b>One answer dropped the brand.</b> "${esc(x.question)}" on ${engName(x.engine)} fell from ${x.before}% to ${x.now}% of ${x.samples} probes this week, more than run-to-run noise. Select the marked cell to generate the content change.</div>`;
-  $("#soa-sub").textContent=C().tagline+" · "+d.samples+" probes this week"+(d.real_brand?` · real brand: ${d.live_answers} live answers; the next run makes ${d.planned_calls} live calls on ${d.probed_engines.length} engine(s)`:"");
+  $("#soa-sub").textContent=C().tagline+" · "+d.samples+" probes this week"+(d.real_brand?` · real brand: ${d.live_answers} live answers${d.unsearched?` (${d.unsearched} without web search)`:""}${d.missed_calls?`, ${d.missed_calls} call(s) returned no answer`:""}; the next run makes ${d.planned_calls} live calls on ${d.probed_engines.length} engine(s)`:"");
   for(const s of d.shipped) m+=`<div class="good"><b>Content change shipped.</b> "${esc(s.question)}" on ${esc(s.engine)}: share of answer ${Math.round(s.before)}% → ${Math.round(s.after)}% on re-probe.</div>`;
   $("#soa-msg").innerHTML=m;
 }
@@ -548,7 +548,7 @@ $("#qform").onsubmit=async e=>{e.preventDefault();
 function renderDiscovery(){
   const L=(disc.candidates||[]).filter(c=>!$("#disc-pri").checked||c.priority);
   $("#disc-trace").innerHTML=(disc.trace||[]).map(n=>`<span>${esc(n)}</span>`).join("");
-  $("#disc-sub").textContent=disc.generated?`${disc.generated} candidate questions on offer, ${disc.proposed} of them proposed as the priority set${disc.added?`; ${disc.added} already added to the workspace`:""}. ${disc.raw} were generated before duplicates were removed. Source: ${disc.generated_by}. Run by ${disc.by}, ${disc.at}.`
+  $("#disc-sub").textContent=disc.generated?`${disc.generated} candidate questions on offer, ${disc.proposed} of them proposed as the priority set${disc.added?`; ${disc.added} already added to the workspace`:""}. ${disc.raw} were generated before duplicates were removed. Source: ${disc.generated_by}. Run by ${disc.by}, ${disc.at}.${disc.priority_note?" "+disc.priority_note:""}`
     :(disc.at?"All discovered questions have been added or none are left. Run discovery again for more.":"Generates up to 200 buyer questions from this client's services, industries and competitors, then proposes a priority set of 30 to 50.");
   $("#disc").innerHTML=L.length?`<tr><th><input type="checkbox" id="disc-all" aria-label="Select all shown"></th><th>Question</th><th>Persona</th><th>Stage</th><th>Score</th><th>Why</th></tr>`+L.map(c=>`<tr><td><input type="checkbox" value="${esc(c.id)}" ${c.priority?"checked":""} aria-label="Select: ${esc(c.text)}"></td><td>${esc(c.text)}${c.origin==="model"?' <span class="badge b-live">model</span>':""}</td><td>${esc(c.persona)}</td><td>${esc(c.stage)}</td><td>${c.score}</td><td class="muted">${esc(c.why)}</td></tr>`).join(""):"";
   const count=()=>{const n=$$("#disc td input:checked").length;$("#disc-add").disabled=!n;$("#disc-add").textContent=n?`Add ${n} selected`:"Add selected"};
@@ -595,7 +595,7 @@ async function loadReport(){
   if(r.detail){$("#report").innerHTML=`<div class="alert">${esc(r.detail)}</div>`;return}
   $("#replink").href="/report?client="+encodeURIComponent(client);
   $("#b-agency").value=B.brand.agency; $("#b-accent").value=B.brand.accent; $("#b-footer").value=B.brand.footer||"";
-  const bars=L=>L.map(x=>`<tr><td>${esc(x.name)}</td><td style="width:55%"><div class="bar"><i style="width:${x.pct}%"></i></div></td><td>${x.pct}%</td></tr>`).join("");
+  const bars=L=>L.map(x=>x.pct==null?`<tr><td>${esc(x.name)}</td><td style="width:55%"></td><td class="muted">not measured</td></tr>`:`<tr><td>${esc(x.name)}</td><td style="width:55%"><div class="bar"><i style="width:${x.pct}%"></i></div></td><td>${x.pct}%</td></tr>`).join("");
   $("#report").innerHTML=`<h3 class="t">${esc(r.client)} · week ${r.week}</h3>
    <div><span class="kpi">${r.measured?Math.round(r.score)+"%":"–"}</span><span class="delta ${r.delta<0?"down":r.measured&&!r.first_measurement?"up":"muted"}">${!r.measured?"not measured yet":r.first_measurement?"first measurement":(r.delta>0?"+":"")+r.delta+" pts on last week"}</span></div>
    <p class="muted">Share of answer: named in ${r.named} of ${r.probes} probes (${r.runs} runs per cell; range across runs ${Math.round(Math.min(...r.by_run))}–${Math.round(Math.max(...r.by_run))}%). Cited but not named in ${r.cited}; absent in ${r.absent}.</p>

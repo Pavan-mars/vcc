@@ -14,6 +14,7 @@ class QualifyState(TypedDict, total=False):
     message: str
     lead: dict
     crm_id: str
+    push_key: str         # identifies this conversation's CRM push, so it is sent once
     fit: dict
     outcome: str          # asking | qualified | screened_out | delivery_failed
     reply: str
@@ -166,7 +167,7 @@ def ask_next(state):
 
 def route_to_crm(state):
     lead = {**state["lead"], "fit": state["fit"]}
-    result = crm.push(state["crm_id"], lead)
+    result = crm.push(state["crm_id"], lead, idem=state.get("push_key"))
     if result["mode"] == "failed":
         # The CRM did not accept the lead: do not tell the buyer it reached sales, and leave the
         # conversation open so the next message retries the push.
