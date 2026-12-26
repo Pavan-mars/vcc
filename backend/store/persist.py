@@ -68,8 +68,29 @@ def pg_options(url):
     if query.get("sslmode") not in ("verify-full", "verify-ca"):
         opts["sslmode"] = "verify-full"
     if "sslrootcert" not in query:
-        opts["sslrootcert"] = "system"
+        opts["sslrootcert"] = _ca_bundle()
     return opts
+
+
+CA_FILES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt",
+            "/etc/ssl/cert.pem", "/etc/ssl/ca-bundle.pem")
+
+
+def _ca_bundle():
+    """The trusted authorities to verify the database certificate against, as a file. The driver's
+    own "system" setting relies on paths compiled into its bundled TLS library, which do not exist
+    on every host (a serverless runtime, for one), so a real file is named: the one this Python
+    uses, a well-known system location, or the certifi bundle. "system" is the last resort."""
+    import ssl
+    found = [os.environ.get("SSL_CERT_FILE"), ssl.get_default_verify_paths().cafile, *CA_FILES]
+    for path in found:
+        if path and os.path.isfile(path):
+            return path
+    try:
+        import certifi
+        return certifi.where()
+    except ImportError:
+        return "system"
 
 
 def _private(path, mode):
