@@ -1,5 +1,8 @@
 """Monitoring graph: plan -> probe each engine in parallel -> classify -> score -> detect changes."""
 import operator
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Optional, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -9,6 +12,9 @@ from ..config import CLIENTS, ENGINES, LOSS_THRESHOLD, MARKETS, RUNS_PER_CELL
 from ..connectors import engines
 
 
+# Seconds a live run may spend calling one engine (engines run side by side).
+RUN_BUDGET = float(os.environ.get("AEO_RUN_BUDGET_SECONDS", "200"))
+
 class MonitorState(TypedDict, total=False):
     client_id: str
     week: int
@@ -17,6 +23,7 @@ class MonitorState(TypedDict, total=False):
     questions: dict               # snapshot taken at planning, so edits cannot break a run
     plan: list
     answers: Annotated[list, operator.add]
+    failed: Annotated[list, operator.add]   # probes that returned no answer (real brands only)
     probes: list
     summary: dict
     changes: list
@@ -28,7 +35,7 @@ def plan_probes(state):
     only = state.get("only") or {}
     questions = {q["id"]: dict(q) for q in client["questions"]}
     plan = [{"q": qid, "engine": e["id"], "market": m, "run": r}
-            for qid in questions for e in ENGINES for m in MARKETS for r in range(RUNS_PER_CELL)
+            for qid in questions for e in engines.engines_for(client) for m in MARKETS for r in range(RUNS_PER_CELL)
             if only.get("q", qid) == qid and only.get("engine", e["id"]) == e["id"]]
     return {"plan": plan, "questions": questions}
 
@@ -45,15 +52,29 @@ def fan_out(state):
 def probe_engine(task):
     engine = next(e for e in ENGINES if e["id"] == task["engine"])
     qs = task["questions"]
-    out = []
-    for item in task["items"]:
-        ans = engines.probe(task["client_id"], qs[item["q"]], engine, item["market"], task["week"], item["run"])
-        out.append({**item, **ans})
-    return {"answers": out}
+    deadline = time.time() + RUN_BUDGET
+
+    def one(item):
+        # Calls not started when the time budget runs out are reported as not measured, so a long
+        # live run still records the answers it did collect before the host cuts it off.
+        if live and time.time() > deadline:
+            return item, {"error": "run time budget reached before this call"}
+        return item, engines.probe(task["client_id"], qs[item["q"]], engine, item["market"], task["week"], item["run"])
+
+    # Live calls wait on the network, so they run side by side; simulated answers are instant.
+    live = bool(CLIENTS[task["client_id"]].get("live_only"))
+    if live:
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            results = list(pool.map(one, task["items"]))
+    else:
+        results = [one(item) for item in task["items"]]
+    out = [{**item, **ans} for item, ans in results if ans.get("text")]
+    failed = [{**item, "error": ans.get("error", "no answer")} for item, ans in results if not ans.get("text")]
+    return {"answers": out, "failed": failed}
 
 
 def classify_answers(state):
-    probes = [{**a, **engines.classify(state["client_id"], a)} for a in state["answers"]]
+    probes = [{**a, **engines.classify(state["client_id"], a)} for a in state.get("answers") or []]
     return {"probes": probes}
 
 
@@ -68,6 +89,8 @@ def score(state):
                         "cited": sum(p["status"] == "cited" for p in probes),
                         "absent": sum(p["status"] == "absent" for p in probes),
                         "live": sum(p["mode"] == "live" for p in probes),
+                        "fell_back": sum(bool(p.get("fallback")) for p in probes),
+                        "failed": len(state.get("failed") or []),
                         "share_of_answer": round(100 * named / max(len(probes), 1), 1)}}
 
 

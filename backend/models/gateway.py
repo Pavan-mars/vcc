@@ -16,20 +16,64 @@ AGENT_API_KEY = os.environ.get("AGENT_LLM_API_KEY", "not-needed")
 _state = {"model": os.environ.get("AGENT_LLM_MODEL", "llama3.3:70b"), "reachable": None}
 
 
-def chat(base_url, model, messages, api_key="", timeout=60.0, temperature=0.2):
+def chat(base_url, model, messages, api_key="", timeout=60.0, temperature=0.2, extra=None):
+    """One OpenAI-compatible chat call. `extra` carries provider options such as web search; if the
+    provider refuses the request, it is retried once with only the model and the messages."""
     try:
-        r = httpx.post(
-            base_url.rstrip("/") + "/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
-            json={"model": model, "messages": messages, "temperature": temperature},
-            timeout=timeout,
-        )
+        url = base_url.rstrip("/") + "/chat/completions"
+        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        payload = {"model": model, "messages": messages, **(extra or {})}
+        if "search" not in model:   # search models take no temperature
+            payload["temperature"] = temperature
+        r = httpx.post(url, headers=headers, json=payload, timeout=timeout)
+        if r.status_code == 400 and len(payload) > 2:
+            r = httpx.post(url, headers=headers, json={"model": model, "messages": messages}, timeout=timeout)
         r.raise_for_status()
         body = r.json()
-        return {"text": body["choices"][0]["message"]["content"],
-                "citations": body.get("citations") or []}
+        message = body["choices"][0]["message"]
+        return {"text": message.get("content") or "", "citations": _citations(body, message)}
     except Exception as exc:  # network, auth, schema: all mean "not available"
         return {"error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+def gemini_grounded(model, messages, api_key, timeout=30.0):
+    """Gemini through its own API with Google Search grounding, which the OpenAI-compatible
+    endpoint does not offer. Sources come back as redirect links titled with the site's domain."""
+    try:
+        system = " ".join(m["content"] for m in messages if m["role"] == "system")
+        r = httpx.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                       headers={"x-goog-api-key": api_key}, timeout=timeout,
+                       json={"systemInstruction": {"parts": [{"text": system}]},
+                             "contents": [{"role": "user", "parts": [{"text": m["content"]}]}
+                                          for m in messages if m["role"] == "user"],
+                             "tools": [{"google_search": {}}]})
+        r.raise_for_status()
+        cand = r.json()["candidates"][0]
+        text = "".join(p.get("text", "") for p in cand.get("content", {}).get("parts", []))
+        cites = []
+        for chunk in (cand.get("groundingMetadata") or {}).get("groundingChunks") or []:
+            web = chunk.get("web") or {}
+            title = (web.get("title") or "").strip().lower()
+            cite = title if re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", title) else web.get("uri")
+            if cite and cite not in cites:
+                cites.append(cite)
+        return {"text": text, "citations": cites[:12]}
+    except Exception as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+def _citations(body, message):
+    """Source URLs, wherever this provider puts them: a citations list, search results or annotations."""
+    found = [c if isinstance(c, str) else (c or {}).get("url") for c in body.get("citations") or []]
+    found += [(r or {}).get("url") for r in body.get("search_results") or []]
+    for note in message.get("annotations") or []:
+        if isinstance(note, dict) and note.get("type") == "url_citation":
+            found.append((note.get("url_citation") or note).get("url"))
+    seen = []
+    for url in found:
+        if isinstance(url, str) and url and url not in seen:
+            seen.append(url)
+    return seen[:12]
 
 
 def agent_status(refresh=False):
@@ -48,7 +92,8 @@ def agent_status(refresh=False):
             _state["reachable"] = False
     live = _state["reachable"] and _state["model"] in _state["available"]
     return {"base_url": AGENT_BASE_URL, "model": _state["model"], "reachable": _state["reachable"],
-            "available": _state["available"], "live": bool(live)}
+            "available": _state["available"], "live": bool(live),
+            "hosted": not AGENT_BASE_URL.startswith(("http://localhost", "http://127.0.0.1"))}
 
 
 def set_agent_model(model):
