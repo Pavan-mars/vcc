@@ -20,7 +20,8 @@ from urllib.parse import urlsplit
 
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response,
+                               StreamingResponse)
 
 from .. import config
 from ..agents import content, discovery, monitoring, qualification
@@ -30,7 +31,7 @@ from ..connectors import crm, engines, publishing
 from ..models import gateway
 from ..store import audit, db, persist, snapshot
 from ..store.db import STATE
-from . import auth, insights, report_page
+from . import auth, insights, kpis, measure, report_page, sitecheck
 
 app = FastAPI(title="AEO delivery platform prototype", docs_url=None, redoc_url=None, openapi_url=None)
 FRONTEND = ROOT / "frontend" / "index.html"
@@ -55,7 +56,8 @@ STORAGE_DOWN = "Storage is not reachable just now. Try again shortly."
 OFFLINE_PATHS = {"/api/session", "/api/logout"}   # answered from memory when storage is down
 OPEN_PATHS = {"/api/login", "/api/session", "/api/logout", "/api/public/chat"}
 ADMIN_PATHS = ("/api/users", "/api/reset")
-STAFF_PATHS = ("/api/audit", "/api/discover")   # internal working detail, not for client accounts
+STAFF_PATHS = ("/api/audit", "/api/discover", "/api/review", "/api/accuracy", "/api/export", "/api/sitecheck",
+               "/api/kpis")   # internal working detail, not for client accounts
 
 
 def save_state():
@@ -491,6 +493,7 @@ def bootstrap(request: Request):
     return {
         "user": auth.public(user),
         "clients": [{"id": c["id"], "name": c["name"], "tagline": c["tagline"], "criteria": c["criteria"],
+                     "routing": {"default": "Sales team", "rules": [], "sla_hours": 24, **(c.get("routing") or {})},
                      "crm": STATE["crm"][c["id"]], "opening": c["agent_opening"],
                      "live_only": bool(c.get("live_only")), "competitors": c["competitors"],
                      "deal": {**DEFAULT_DEAL, **(c.get("deal") or {})},
@@ -553,7 +556,25 @@ def portfolio(request: Request):
 def questions(client: str):
     c = client_or_404(client)
     probed = {p["q"] for p in week_probes(client, STATE["week"][client])}
-    return [{**q, "probed": q["id"] in probed} for q in c["questions"]]
+    return [{**q, "probed": q["id"] in probed, "kind": measure.kind(c, q), "holdout": bool(q.get("holdout"))}
+            for q in c["questions"]]
+
+
+def _set_changed(c, request, change):
+    """Record a change to the question set. A set that changes between two runs makes them
+    unlike, so every change is kept with the week it was made in and shown beside the score."""
+    qs = c.setdefault("qset", {"version": 1, "log": []})
+    qs["version"] += 1
+    qs["log"].insert(0, {"version": qs["version"], "week": STATE["week"][c["id"]], "change": change[:200],
+                         "by": who(request), "at": int(time.time())})
+    del qs["log"][200:]
+
+
+def question_set(c, week):
+    qs = c.get("qset") or {"version": 1, "log": []}
+    return {"version": qs["version"], "log": qs["log"][:8],
+            "before_this_run": sum(e["week"] == week - 1 for e in qs["log"]),
+            "since_this_run": sum(e["week"] == week for e in qs["log"])}
 
 
 def _new_question(c, text, persona=None, stage=None, short=None):
@@ -561,7 +582,8 @@ def _new_question(c, text, persona=None, stage=None, short=None):
     q = {"id": f"q{STATE['qseq'][c['id']]}", "text": text[:300],
          "short": str(short or text.rstrip("?"))[:48].strip(),
          "persona": persona if persona in config.PERSONAS else config.PERSONAS[0],
-         "stage": stage if stage in config.STAGES else config.STAGES[0], "bias": 0.0}
+         "stage": stage if stage in config.STAGES else config.STAGES[0], "bias": 0.0,
+         "since": STATE["week"][c["id"]] + 1}   # the first week this question can be measured
     c["questions"].append(q)
     return q
 
@@ -575,6 +597,7 @@ def add_question(request: Request, body: dict = Body(...)):
         raise HTTPException(400, "Enter the buyer question in full")
     with LOCK:
         q = _new_question(c, text, body.get("persona"), body.get("stage"), body.get("short"))
+        _set_changed(c, request, "Added: " + q["text"])
     audit.log(c["id"], "Service", who(request), "Question added", q["text"])
     return q
 
@@ -588,12 +611,33 @@ def delete_question(request: Request, body: dict = Body(...)):
         if len(c["questions"]) <= 1:
             raise HTTPException(400, "A client needs at least one question")
         c["questions"][:] = [x for x in c["questions"] if x["id"] != q["id"]]
+        # Its stored answers stay in the weeks they were observed, so the text is kept for the export.
+        c.setdefault("retired", []).append({k: q.get(k) for k in ("id", "text", "persona", "stage", "holdout")})
+        del c["retired"][:-500]
         briefs = STATE["briefs"][c["id"]]
         dropped = sum(b["q"] == q["id"] for b in briefs)
         briefs[:] = [b for b in briefs if b["q"] != q["id"]]
+        _set_changed(c, request, "Removed: " + q["text"])
     audit.log(c["id"], "Service", who(request), "Question removed",
               q["text"] + (f" ({dropped} brief(s) removed with it)" if dropped else ""))
     return {"ok": True}
+
+
+@app.post("/api/questions/holdout")
+@mutating
+def hold_out(request: Request, body: dict = Body(...)):
+    """Mark a question as held out: it is still probed every week, but no content is written for
+    it, so it shows what the score does without the work."""
+    c = client_or_404(body.get("client"))
+    on = bool(body.get("holdout"))
+    with LOCK:
+        q = question_or_404(c, body.get("id"))
+        if on and any(b["q"] == q["id"] for b in STATE["briefs"][c["id"]]):
+            raise HTTPException(409, "Content has already been written for this question, so it cannot be held out")
+        q["holdout"] = on
+        _set_changed(c, request, ("Held out: " if on else "No longer held out: ") + q["text"])
+    audit.log(c["id"], "Service", who(request), "Question held out" if on else "Question no longer held out", q["text"])
+    return {"ok": True, "holdout": on}
 
 
 @app.get("/api/discover")
@@ -648,6 +692,8 @@ def accept_discovered(request: Request, body: dict = Body(...)):
         found["proposed"] = sum(x["priority"] for x in found["candidates"])
         found["priority_note"] = ""
         found["added"] = found.get("added", 0) + len(added)
+        if added:
+            _set_changed(c, request, f"Added {len(added)} discovered question(s)")
     audit.log(c["id"], "Service", who(request), "Discovered questions added", f"{len(added)} question(s)")
     return {"added": len(added), "questions": len(c["questions"])}
 
@@ -686,11 +732,17 @@ def soa(client: str, view: str = "question"):
     trend = trend_of(client)
     delta = round(trend[-1] - trend[-2], 1) if len(trend) > 1 else 0
     unprobed = len({q["id"] for q in c["questions"]} - {p["q"] for p in probes})
+    before, rng, qset = week_probes(client, week - 1), measure.rate(probes)["range"], question_set(c, week)
+    hold = measure.holdout(c, probes, before)
     return {"week": week, "next_week": week + 1, "score": trend[-1] if trend else None, "delta": delta, "trend": trend,
             "measured": bool(probes), "first_measurement": bool(probes) and len(trend) < 2,
             "columns": cols, "rows": rows, "aggregate": view != "question",
             "can_run": client not in STATE["running"], "samples": len(probes), "unprobed": unprobed,
             "runs": RUNS_PER_CELL, "by_run": run_spread(probes),
+            "range": rng, "split": measure.split(c, probes), "holdout": hold, "question_set": qset,
+            "reading": measure.reading(trend[-1] if trend else None, delta, bool(probes) and len(trend) < 2, rng,
+                                       hold, probes, before, qset["before_this_run"]),
+            "metrics": measure.metrics(c, probes), "cost": measure.run_cost(c, probes),
             "real_brand": bool(c.get("live_only")), "probed_engines": probed_engines,
             "live_answers": sum(p.get("mode") == "live" for p in probes),
             "unsearched": sum(p.get("mode") == "live" and p.get("searched") is False for p in probes),
@@ -749,6 +801,9 @@ def run_stream(request: Request, body: dict = Body(...)):
     if c.get("live_only") and not engines.live_engines():
         raise HTTPException(409, "No engine API key is set, so a real brand cannot be probed. "
                                  "Set a key and restart, or onboard the client with simulated answers.")
+    refusal = measure.budget_refusal(c)   # checked again on the exact plan when the run builds it
+    if refusal:
+        raise HTTPException(409, refusal)
     with LOCK:
         if client in STATE["running"]:
             raise HTTPException(409, "A probe run is already in progress for this client")
@@ -766,17 +821,22 @@ def run_stream(request: Request, body: dict = Body(...)):
         try:
             final, missed = {}, []
             audit.log(client, "Service", actor, "Weekly probe started", f"week {week}")
-            for chunk in monitor_graph.stream({"client_id": client, "week": week, "previous": previous},
-                                              stream_mode="updates"):
-                for node, update in chunk.items():
-                    final.update({k: v for k, v in update.items() if k not in ("answers", "failed")})
-                    missed += [{"q": f["q"], "engine": f["engine"], "market": f["market"], "run": f["run"],
-                                "error": str(f.get("error"))[:120]} for f in update.get("failed") or []]
-                    text = NODE_TEXT[node](update)
-                    if STATE["epoch"] == epoch:
-                        audit.log(client, "Agents", "monitoring graph", node, text)
-                    yield sse({"node": node, "text": text})
-                    time.sleep(0.35)  # pacing so the trace is readable on screen
+            try:
+                for chunk in monitor_graph.stream({"client_id": client, "week": week, "previous": previous},
+                                                  stream_mode="updates"):
+                    for node, update in chunk.items():
+                        final.update({k: v for k, v in update.items() if k not in ("answers", "failed")})
+                        missed += [{"q": f["q"], "engine": f["engine"], "market": f["market"], "run": f["run"],
+                                    "error": str(f.get("error"))[:120]} for f in update.get("failed") or []]
+                        text = NODE_TEXT[node](update)
+                        if STATE["epoch"] == epoch:
+                            audit.log(client, "Agents", "monitoring graph", node, text)
+                        yield sse({"node": node, "text": text})
+                        time.sleep(0.35)  # pacing so the trace is readable on screen
+            except measure.OverBudget as exc:   # the plan grew past the cap: no engine was called
+                audit.log(client, "Service", actor, "Weekly probe refused", str(exc)[:200])
+                yield sse({"done": True, "error": str(exc)})
+                return
             # The outcome is decided in one commit and reported after the lock is released: a
             # generator that yields while holding the lock would keep it for as long as the reader
             # is slow. The commit first picks up other instances' writes, so a reset or a run
@@ -873,6 +933,62 @@ def pillars(client: str):
     return insights.pillars(c, week_probes(client, STATE["week"][client]), STATE["briefs"][client])
 
 
+@app.get("/api/review/queue")
+@locked
+def review_queue(client: str):
+    c = client_or_404(client)
+    week = STATE["week"][client]
+    qmeta = {q["id"]: q for q in c["questions"]}
+    rows = measure.review_queue(week_probes(client, week), STATE["reviews"][client], week)
+    return {"week": week, "items": [{**r, "question": qmeta[r["q"]]["text"], "engine_name": ENGINE_NAMES[r["engine"]]}
+                                    for r in rows]}
+
+
+@app.post("/api/review")
+@mutating
+def review(request: Request, body: dict = Body(...)):
+    """A person's verdict on one stored answer. It is kept beside the classifier's, never over it."""
+    cid = body.get("client")
+    client_or_404(cid)
+    verdict, framing, accurate = body.get("verdict"), body.get("framing") or None, body.get("accurate")
+    if verdict not in measure.VERDICTS or framing not in (None, *measure.FRAMINGS) or accurate not in (None, True, False):
+        raise HTTPException(400, "Give a verdict of named, cited or absent")
+    week = STATE["week"][cid]
+    key = (body.get("q"), body.get("engine"), body.get("market"), body.get("run"))
+    probe = next((p for p in week_probes(cid, week) if measure.pkey(p) == key and "text" in p), None)
+    if not probe:
+        raise HTTPException(404, "That answer is not in this week's observations")
+    rec = {"week": week, "q": key[0], "engine": key[1], "market": key[2], "run": key[3], "machine": probe["status"],
+           "human": verdict, "accurate": accurate, "framing": framing, "by": who(request), "at": int(time.time()),
+           "parser": probe.get("parser")}
+    rows = STATE["reviews"][cid]
+    rows[:] = [r for r in rows if not (r["week"] == week and (r["q"], r["engine"], r["market"], r["run"]) == key)]
+    rows.insert(0, rec)
+    del rows[5000:]
+    audit.log(cid, "Service", who(request), "Answer reviewed",
+              f"{key[0]} on {ENGINE_NAMES.get(key[1], key[1])}: classifier {probe['status']}, reviewer {verdict}")
+    return rec
+
+
+@app.get("/api/accuracy")
+@locked
+def accuracy(client: str):
+    client_or_404(client)
+    return measure.accuracy(STATE["reviews"][client])
+
+
+@app.get("/api/export")
+@locked
+def export(request: Request, client: str):
+    """This week's observations with their evidence, as a spreadsheet file."""
+    c = client_or_404(client)
+    week = STATE["week"][client]
+    text = measure.export_csv(c, week, STATE["runs"].get((client, week), []), STATE["reviews"][client])
+    audit.log(client, "Service", who(request), "Observations exported", f"week {week}")
+    return Response("\ufeff" + text, media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="observations-{client}-week{week}.csv"'})
+
+
 # ------------------------------------------------------------ 4. content action
 
 
@@ -889,6 +1005,9 @@ def brief(request: Request, body: dict = Body(...)):
     c = client_or_404(cid)
     question = question_or_404(c, q)
     engine_or_404(engine)
+    if question.get("holdout"):
+        raise HTTPException(409, "This question is held out of content work so it can serve as a comparison. "
+                                 "Take it out of the holdout set on the Questions tab to write for it.")
     week, probes = cell_probes(cid, q, engine)
     if not probes:
         raise HTTPException(409, "This question has not been probed yet; run the weekly probe first")
@@ -905,7 +1024,10 @@ def brief(request: Request, body: dict = Body(...)):
            "question": question["short"], "engine_name": ENGINE_NAMES[engine], "requested_by": who(request),
            "created": time.strftime("%H:%M:%S"), "trace": trace, **result}
     def record():
-        client_or_404(cid)
+        # Looked up again: the question may have been held out or removed while the draft was written.
+        if question_or_404(client_or_404(cid), q).get("holdout"):
+            raise HTTPException(409, "This question was held out while the brief was being written, so the "
+                                     "brief was not saved.")
         rec["id"] = db.next_id("b")   # numbered inside the commit, so two instances cannot share an id
         STATE["briefs"][cid][:] = [b for b in STATE["briefs"][cid]
                                    if not (b["q"] == q and b["engine"] == engine and b["status"] != "verified")]
@@ -1033,13 +1155,59 @@ def public_chat(request: Request, body: dict = Body(...)):
         raise HTTPException(429, "Too many messages. Please try again in a few minutes.")
     _public_hits[caller] = hits + [now]
     sid = body.get("session")
-    out = chat({**body, "session": "w-" + sid if isinstance(sid, str) else None, "engine": "Website chat",
-                "question_asked": "", "persona": "Website visitor"})
+    # What the page saw of the visit: the address the visitor came from and the utm_source on the
+    # link. They come from the visitor's browser, so they are evidence of a referral and not proof:
+    # the lead records them as reported and unverified.
+    visit = {k: re.sub(r"[\x00-\x1f]", "", str(body.get(k) or ""))[:200]
+             for k in ("referrer", "utm_source", "utm_medium", "utm_campaign", "landing")}
+    out = run_chat({"client": cid, "message": body.get("message"),
+                    "session": "w-" + sid if isinstance(sid, str) else None}, visit=visit)
     return {"reply": out["reply"], "outcome": out["outcome"] if out["outcome"] != "delivery_failed" else "asking"}
+
+
+def _first_lead(body, visit):
+    """A conversation's starting record, saying only what is known about where the buyer came from.
+
+    From the public chat page that is the visit itself: an AI engine in the referrer or utm_source
+    is recorded as an observed referral, at a confidence that reflects that the browser reported it
+    and nothing verified it; anything else is a plain website chat. From the console it is the demo
+    scenario the operator picked, and it is labelled as a demo so it is never mistaken for a visit."""
+    if visit is None:
+        engine, asked = str(body.get("engine") or "Perplexity")[:40], str(body.get("question_asked") or "")[:300]
+        return {"source": "AI search referral (demo scenario)", "question_asked": asked, "engine": engine,
+                "persona": str(body.get("persona") or "Operations lead")[:40],
+                "attribution": {"basis": "demo", "engine": engine, "evidence": "scenario chosen in the console"},
+                "trail": [f"Demo scenario: asked {engine}" + (f' "{asked}"' if asked else ""), "Opened the chat"]}
+    by_referrer = qualification.engine_from_host(visit["referrer"])
+    engine = by_referrer or qualification.engine_from_source(visit["utm_source"])
+    host = engines.domain_of(visit["referrer"]) if visit["referrer"] else ""
+    # The campaign and landing page as the page reported them; kept as context, never as proof of an AI referral.
+    kept = {k: v for k, v in visit.items() if v and k != "referrer"}
+    if host:
+        kept["referrer"] = host
+    if engine:
+        via = f"referrer {host}" if by_referrer else f"utm_source {visit['utm_source']}"
+        # The page reports both values from the visitor's browser and the server cannot check them:
+        # a link tag is the weaker of the two, since anyone can add one to a link.
+        return {"source": "AI search referral (observed)", "question_asked": "", "engine": engine,
+                "persona": "Website visitor", "visit": kept,
+                "attribution": {"basis": "observed", "engine": engine, "confidence": "medium" if by_referrer else "low",
+                                "evidence": via + ", as reported by the visitor's browser (not verified)"},
+                "trail": [f"Arrived from {engine} ({via})", "Opened the chat"]}
+    return {"source": "Website chat", "question_asked": "", "engine": "", "persona": "Website visitor", "visit": kept,
+            "attribution": {"basis": "none", "engine": None,
+                            "evidence": f"referrer {host}" if host else "no referrer"},
+            "trail": ([f"Arrived from {host}"] if host else []) + ["Opened the chat"]}
 
 
 @app.post("/api/chat")
 def chat(body: dict = Body(...)):
+    return run_chat(body)
+
+
+def run_chat(body, visit=None):
+    """One turn of a buyer conversation. `visit` is what the public chat page saw of the visit;
+    without it the turn comes from the console's demo scenario."""
     cid = body.get("client")
     c = client_or_404(cid)
     sid = body.get("session")
@@ -1054,11 +1222,7 @@ def chat(body: dict = Body(...)):
     with lock:   # one turn at a time per conversation, so a lead is routed and recorded once
         with LOCK:
             epoch = STATE["epoch"]
-            session = STATE["sessions"].setdefault(key, {"lead": {
-                "source": "AI search referral", "question_asked": str(body.get("question_asked") or "")[:300],
-                "engine": str(body.get("engine") or "Perplexity")[:40],
-                "persona": str(body.get("persona") or "Operations lead")[:40],
-                "trail": ["Search", "Research", "Search again"]}, "closed": False})
+            session = STATE["sessions"].setdefault(key, {"lead": _first_lead(body, visit), "closed": False})
             closed, lead, crm_id = session["closed"], dict(session["lead"]), STATE["crm"][cid]
         over = {"reply": "This conversation is closed. Start a new buyer to try again.", "outcome": "closed",
                 "lead": lead, "fit": lead.get("fit", {}), "trace": []}
@@ -1089,13 +1253,15 @@ def chat(body: dict = Body(...)):
                 live["closed"] = True
                 if not any(x["id"] == sid for x in STATE["leads"][cid]):
                     STATE["leads"][cid].insert(0, {"id": sid, "outcome": result["outcome"], "lead": result["lead"],
-                                                   "crm": result.get("crm_result"), "at": time.strftime("%H:%M:%S")})
+                                                   "crm": result.get("crm_result"), "at": time.strftime("%H:%M:%S"),
+                                                   "created": int(time.time())})
                 if result["outcome"] == "qualified":
                     audit.log(cid, "Connectors", "CRM adapter", f"Lead routed ({result['crm_result']['mode']})",
                               f"{who_} to {result['crm_result']['crm']}")
                 else:
-                    failed = ", ".join(k for k, v in result["fit"].items() if v is False)
-                    audit.log(cid, "Agents", "qualification graph", "Buyer screened out", f"{who_}: failed {failed}")
+                    failed = ", ".join([k for k, v in result["fit"].items() if v is False]
+                                       + (result["lead"].get("disqualifiers") or []))
+                    audit.log(cid, "Agents", "qualification graph", "Buyer screened out", f"{who_}: {failed}")
             elif result["outcome"] == "delivery_failed":
                 audit.log(cid, "Connectors", "CRM adapter", "Lead push failed",
                           f"{who_} to {result['crm_result']['crm']}: {result['crm_result']['detail']}")
@@ -1113,15 +1279,73 @@ def chat(body: dict = Body(...)):
 @app.get("/api/leads")
 @locked
 def leads(client: str):
-    client_or_404(client)
-    return STATE["leads"][client]
+    c = client_or_404(client)
+    hours = sla_hours(c)
+    return [{**x, "overdue": kpis.lead_overdue(x, hours)} for x in STATE["leads"][client]]
+
+
+def sla_hours(c):
+    return (c.get("routing") or {}).get("sla_hours") or 24
+
+
+def _request_id(body):
+    """The caller's id for one submission, so a retry of it is recognised and not recorded twice."""
+    rid = body.get("request_id")
+    return rid[:64] if isinstance(rid, str) and re.fullmatch(r"[A-Za-z0-9_-]{8,64}", rid) else None
+
+
+SALES_STATUS = {"accepted": "Accepted by sales", "rejected": "Rejected by sales", "meeting": "Meeting booked",
+                "opportunity": "Opportunity created", "won": "Closed won", "lost": "Closed lost"}
+
+
+@app.post("/api/leads/feedback")
+@mutating
+def lead_feedback(request: Request, body: dict = Body(...)):
+    """What sales did with a lead. This is what lets the fit criteria be checked against outcomes."""
+    cid = body.get("client")
+    client_or_404(cid)
+    status = body.get("status")
+    if status not in SALES_STATUS:
+        raise HTTPException(400, "Unknown sales status")
+    lead = next((x for x in STATE["leads"][cid] if x["id"] == body.get("id")), None)
+    if not lead:
+        raise HTTPException(404, "Unknown lead")
+    if lead["outcome"] != "qualified":
+        raise HTTPException(409, "Only a lead that was passed to sales can have a sales outcome")
+    try:
+        value = max(0, int(float(body["value"]))) if body.get("value") not in (None, "") else None
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Deal value must be a number")
+    rid = _request_id(body)
+    step = {"status": status, "reason": str(body.get("reason") or "").strip()[:200], "value": value,
+            "by": who(request), "at": int(time.time()), "request": rid}
+    sales = lead.setdefault("sales", {"history": []})
+    last = sales["history"][-1] if sales["history"] else {}
+    # A repeat of a submission already recorded (the same request, or the same content sent again
+    # straight after) adds nothing.
+    if (rid and any(h.get("request") == rid for h in sales["history"])) or \
+            all(last.get(k) == step[k] for k in ("status", "reason", "value", "by")):
+        return lead
+    sales["history"].append(step)
+    del sales["history"][:-60]
+    sales["status"] = status
+    # A later update that leaves the value or the reason blank keeps what was recorded before.
+    if value is not None:
+        sales["value"] = value
+    if step["reason"]:
+        sales["reason"] = step["reason"]
+    sales.setdefault("value", None)
+    sales.setdefault("reason", "")
+    audit.log(cid, "Service", who(request), "Sales outcome recorded",
+              f"{lead['lead'].get('company') or 'lead'}: {SALES_STATUS[status]}")
+    return lead
 
 
 @app.get("/api/pipeline")
 @locked
 def pipeline(client: str):
     c = client_or_404(client)
-    return insights.pipeline(c, STATE["leads"][client], conversations(client))
+    return insights.pipeline(c, STATE["leads"][client], conversations(client), sla_hours(c))
 
 
 @app.post("/api/crm/preview")
@@ -1199,24 +1423,58 @@ def onboard(request: Request, body: dict = Body(...)):
 @app.post("/api/settings")
 @mutating
 def settings(request: Request, body: dict = Body(...)):
-    if any(k in body for k in ("crm", "criteria", "deal")):
+    """Every part of the request is checked before any of it is applied, so a request that is
+    refused changes nothing."""
+    apply = []   # (change, audit action, audit detail, client id)
+    if any(k in body for k in ("crm", "criteria", "deal", "routing")):
         c = client_or_404(body.get("client"))
+        if "routing" in body:
+            raw = body["routing"] if isinstance(body["routing"], dict) else {}
+            rules = []
+            for r in (raw.get("rules") if isinstance(raw.get("rules"), list) else [])[:30]:
+                r = r if isinstance(r, dict) else {}
+                field, value, team = (str(r.get(k) or "").strip()[:60] for k in ("field", "value", "team"))
+                if field not in qualification.ROUTE_FIELDS or not value or not team:
+                    raise HTTPException(400, "Each routing rule needs a field (region, vertical or "
+                                             "project_scope), a value and a team")
+                if field == "region":
+                    value = _region(value)
+                rules.append({"field": field, "value": value, "team": team})
+            try:
+                hours = min(max(int(raw.get("sla_hours") or 24), 1), 720)
+            except (TypeError, ValueError):
+                raise HTTPException(400, "The response time is a number of hours")
+            routing = {"default": str(raw.get("default") or "").strip()[:60] or "Sales team", "rules": rules,
+                       "sla_hours": hours}
+            apply.append((lambda: c.__setitem__("routing", routing), "Lead routing changed",
+                          f"{len(rules)} rule(s), default team {routing['default']}", c["id"]))
         if "crm" in body:
             if body["crm"] not in CRM_IDS:
                 raise HTTPException(400, "Unsupported CRM")
-            STATE["crm"][c["id"]] = body["crm"]
-            audit.log(c["id"], "Service", who(request), "CRM connector changed", body["crm"])
+            apply.append((lambda: STATE["crm"].__setitem__(c["id"], body["crm"]), "CRM connector changed",
+                          body["crm"], c["id"]))
         if "criteria" in body:
-            try:
-                min_staff = max(0, int((body["criteria"] or {}).get("min_staff")))
-            except (TypeError, ValueError, AttributeError):
+            crit = body["criteria"] if isinstance(body["criteria"], dict) else {}
+            if "min_staff" not in crit and "regions" not in crit:
                 raise HTTPException(400, "Minimum staff must be a number")
-            c["criteria"]["min_staff"] = min_staff
-            audit.log(c["id"], "Service", who(request), "Fit criteria changed", f"min_staff {min_staff}")
+            wanted, said = {}, []
+            if "min_staff" in crit:
+                try:
+                    wanted["min_staff"] = max(0, int(crit["min_staff"]))
+                except (TypeError, ValueError):
+                    raise HTTPException(400, "Minimum staff must be a number")
+                said.append(f"min_staff {wanted['min_staff']}")
+            if "regions" in crit:
+                given = crit["regions"] if isinstance(crit["regions"], list) else None
+                if given is None:
+                    raise HTTPException(400, "Regions served is a list")
+                wanted["regions"] = list(dict.fromkeys(_region(x) for x in given[:20]))
+                said.append("regions served: " + (", ".join(wanted["regions"]) or "any"))
+            apply.append((lambda: c["criteria"].update(wanted), "Fit criteria changed", "; ".join(said), c["id"]))
         if "deal" in body:
-            c["deal"] = _deal(body["deal"], {**DEFAULT_DEAL, **(c.get("deal") or {})})
-            audit.log(c["id"], "Service", who(request), "Deal assumptions changed",
-                      f"average ${c['deal']['avg_value']:,}, close rate {round(100 * c['deal']['close_rate'])}%")
+            deal = _deal(body["deal"], {**DEFAULT_DEAL, **(c.get("deal") or {})})
+            apply.append((lambda: c.__setitem__("deal", deal), "Deal assumptions changed",
+                          f"average ${deal['avg_value']:,}, close rate {round(100 * deal['close_rate'])}%", c["id"]))
     if "brand" in body:
         raw = body["brand"] if isinstance(body["brand"], dict) else {}
         agency = str(raw.get("agency") or "").strip()[:60]
@@ -1225,14 +1483,189 @@ def settings(request: Request, body: dict = Body(...)):
             raise HTTPException(400, "The agency name cannot be empty")
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
             raise HTTPException(400, "The accent colour is a six-digit hex value such as #4338ca")
-        STATE["brand"] = {"agency": agency, "accent": accent, "footer": str(raw.get("footer") or "").strip()[:100]}
-        audit.log(None, "Service", who(request), "Report branding changed", agency)
+        brand = {"agency": agency, "accent": accent, "footer": str(raw.get("footer") or "").strip()[:100]}
+        apply.append((lambda: STATE.__setitem__("brand", brand), "Report branding changed", agency, None))
     if "agent_model" in body:
         if body["agent_model"] not in {m["id"] for m in AGENT_MODELS} | {gateway.agent_status()["model"]}:
             raise HTTPException(400, "Unsupported agent model")
+    for do, action, detail, cid in apply:
+        do()
+        audit.log(cid, "Service", who(request), action, detail)
+    if "agent_model" in body:
         gateway.set_agent_model(body["agent_model"])
     return {"agent": gateway.agent_status(refresh=True), "routes": gateway.routes(), "crm": STATE["crm"],
             "brand": STATE["brand"]}
+
+
+def _region(value):
+    """A region as the qualifying agent records it, or a refusal naming the ones it can recognise."""
+    name = next((r for r in qualification.REGION_WORDS if r.lower() == str(value or "").strip().lower()), None)
+    if not name:
+        raise HTTPException(400, "Unknown region. The regions the agent can recognise are: "
+                                 + ", ".join(qualification.REGION_WORDS))
+    return name
+
+
+# ------------------------------------------------------------ website check, backlog and pilot scorecard
+
+
+@app.get("/api/sitecheck")
+@locked
+def last_sitecheck(client: str):
+    client_or_404(client)
+    return STATE["sitecheck"][client] or {"checks": None}
+
+
+@app.post("/api/sitecheck")
+def run_sitecheck(request: Request, body: dict = Body(...)):
+    """Read the client's site as a crawler would. The fetching is done outside the store's lock;
+    only the result is saved. A demo client has no real site, so it gets a marked example."""
+    cid = body.get("client")
+    with LOCK:
+        c = client_or_404(cid)
+        real, domain, demo = bool(c.get("live_only")), c["domain"], {"domain": c["domain"]}
+    started = time.time()
+    try:
+        result = sitecheck.run(domain) if real else sitecheck.illustrative(demo)
+    except sitecheck.Blocked as exc:
+        raise HTTPException(400, str(exc))
+    result["started"] = started
+    actor = who(request)
+
+    def store():
+        client_or_404(cid)
+        kept = STATE["sitecheck"][cid]
+        if kept and kept.get("started", 0) > started:
+            return kept   # a check that began later has already been saved: it stays the latest
+        STATE["sitecheck"][cid] = result
+        s = result["summary"]
+        audit.log(cid, "Agents", "website check", "Site checked" if real else "Site check (example)",
+                  f"{result['domain']}: {s['fail']} fault(s), {s['warn']} warning(s), {s['pass']} passed; run by {actor}")
+        return result
+    return commit(store)
+
+
+TASK_STATUS = ("open", "in progress", "done", "dropped")
+
+
+def _task_fields(body, base=None):
+    t = dict(base or {})
+    for key, limit in (("title", 140), ("issue", 600), ("action", 600), ("evidence", 300), ("owner", 60),
+                       ("outcome", 300), ("pillar", 40), ("source", 40), ("ref", 80)):
+        if key in body:
+            t[key] = str(body.get(key) or "").strip()[:limit]
+    if "due" in body:
+        due = str(body.get("due") or "").strip()
+        if due:
+            try:
+                time.strptime(due, "%Y-%m-%d")
+            except ValueError:
+                raise HTTPException(400, "The due date is written as YYYY-MM-DD")
+        t["due"] = due
+    return t
+
+
+def _task_view(t):
+    return {**t, "overdue": kpis.overdue(t)}
+
+
+@app.get("/api/backlog")
+@locked
+def backlog(client: str):
+    client_or_404(client)
+    tasks = STATE["backlog"][client]
+    return {"items": [_task_view(t) for t in tasks], "summary": kpis.backlog_summary(tasks), "statuses": TASK_STATUS}
+
+
+def _add_task(cid, request, fields):
+    if len(fields.get("title") or "") < 4:
+        raise HTTPException(400, "Give the task a title")
+    now = int(time.time())
+    task = {"issue": "", "action": "", "evidence": "", "owner": "", "due": "", "outcome": "", "pillar": "",
+            "source": "manual", "ref": "", **fields, "id": db.next_id("t"), "status": "open", "created": now,
+            "created_by": who(request), "done_at": None,
+            "history": [{"status": "open", "by": who(request), "at": now, "note": "Created"}]}
+    STATE["backlog"][cid].insert(0, task)
+    del STATE["backlog"][cid][500:]
+    return task
+
+
+@app.post("/api/backlog")
+@mutating
+def add_task(request: Request, body: dict = Body(...)):
+    """An optimisation task: the issue, the evidence for it, what to do, who owns it, by when,
+    and what it is expected to change."""
+    cid = body.get("client")
+    client_or_404(cid)
+    rid = _request_id(body)
+    again = next((t for t in STATE["backlog"][cid] if rid and t.get("request") == rid), None)
+    if again:   # the same submission sent twice: the task it made is returned, not a second one
+        return _task_view(again)
+    task = _add_task(cid, request, {**_task_fields(body), "request": rid})
+    audit.log(cid, "Service", who(request), "Backlog task added", task["title"])
+    return _task_view(task)
+
+
+@app.post("/api/backlog/from-check")
+@mutating
+def tasks_from_check(request: Request, body: dict = Body(...)):
+    """Turn website-check findings into backlog tasks. A finding that already has an open task is
+    skipped; a person still sets the owner and the date."""
+    cid = body.get("client")
+    client_or_404(cid)
+    check = STATE["sitecheck"][cid]
+    ids = {i for i in (body.get("ids") if isinstance(body.get("ids"), list) else []) if isinstance(i, str)}
+    if not check or not ids:
+        raise HTTPException(400, "Run the website check and pick at least one finding")
+    have = {t["ref"] for t in STATE["backlog"][cid] if t["source"] == "website check" and t["status"] in ("open", "in progress")}
+    added = []
+    for f in check["checks"]:
+        if f["id"] in ids and f["status"] in ("fail", "warn") and f["id"] not in have:
+            added.append(_add_task(cid, request, _task_fields({
+                "title": f["title"], "issue": f["detail"], "action": f["fix"], "evidence": f["evidence"],
+                "pillar": f["pillar"], "source": "website check", "ref": f["id"],
+                "outcome": "The next website check passes this item."})))
+    audit.log(cid, "Service", who(request), "Backlog tasks added from the website check", f"{len(added)} task(s)")
+    return {"added": len(added)}
+
+
+@app.post("/api/backlog/update")
+@mutating
+def update_task(request: Request, body: dict = Body(...)):
+    cid = body.get("client")
+    client_or_404(cid)
+    task = next((t for t in STATE["backlog"][cid] if t["id"] == body.get("id")), None)
+    if not task:
+        raise HTTPException(404, "Unknown task")
+    status = body.get("status", task["status"])
+    if status not in TASK_STATUS:
+        raise HTTPException(400, "Unknown task status")
+    fields = _task_fields({k: body[k] for k in ("owner", "due", "outcome", "action") if k in body})
+    if status in ("in progress", "done") and not (fields.get("owner", task["owner"])):
+        raise HTTPException(400, "Name an owner before the task is started or finished")
+    task.update(fields)
+    if status != task["status"] or body.get("note"):
+        task["history"].append({"status": status, "by": who(request), "at": int(time.time()),
+                                "note": str(body.get("note") or "")[:300]})
+        del task["history"][:-40]
+    if status != task["status"]:
+        task["done_at"] = int(time.time()) if status == "done" else None
+        task["status"] = status
+        audit.log(cid, "Service", who(request), "Backlog task " + status, task["title"])
+    return _task_view(task)
+
+
+@app.get("/api/kpis")
+@locked
+def pilot_kpis(client: str):
+    c = client_or_404(client)
+    week = STATE["week"][client]
+    probes, before = week_probes(client, week), week_probes(client, week - 1)
+    planned = len(c["questions"]) * len(engines.engines_for(c)) * len(MARKETS) * RUNS_PER_CELL
+    return {"week": week, **kpis.build(
+        c, probes, planned, missed_calls(client, week), STATE["reviews"][client], measure.holdout(c, probes, before),
+        measure.run_cost(c, probes), STATE["backlog"][client], STATE["sitecheck"][client], STATE["briefs"][client],
+        STATE["leads"][client], conversations(client), sla_hours(c))}
 
 
 # ------------------------------------------------------------ 8. reporting and audit

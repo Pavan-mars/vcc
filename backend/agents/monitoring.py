@@ -10,6 +10,7 @@ from langgraph.types import Send
 
 from ..config import CLIENTS, ENGINES, LOSS_THRESHOLD, MARKETS, RUNS_PER_CELL
 from ..connectors import engines
+from ..service import measure
 
 
 # Seconds a live run may spend calling one engine (engines run side by side).
@@ -37,6 +38,15 @@ def plan_probes(state):
     plan = [{"q": qid, "engine": e["id"], "market": m, "run": r}
             for qid in questions for e in engines.engines_for(client) for m in MARKETS for r in range(RUNS_PER_CELL)
             if only.get("q", qid) == qid and only.get("engine", e["id"]) == e["id"]]
+    if not only:
+        # The cap is enforced on this exact plan, so a question added after the request was
+        # accepted cannot take the run over it.
+        calls = {}
+        for item in plan:
+            calls[item["engine"]] = calls.get(item["engine"], 0) + 1
+        refusal = measure.budget_refusal(client, calls)
+        if refusal:
+            raise measure.OverBudget(refusal)
     return {"plan": plan, "questions": questions}
 
 

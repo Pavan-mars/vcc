@@ -21,7 +21,8 @@ _local = {"version": -1}
 USERS = {}             # username -> record; owned by the sign-in module, stored here
 SECRETS = {}           # server-side secrets such as the session signing key
 
-PER_CLIENT_KEYS = ("week", "crm", "leads", "shipped", "briefs", "changes", "scores", "qseq", "discovery", "missed")
+PER_CLIENT_KEYS = ("week", "crm", "leads", "shipped", "briefs", "changes", "scores", "qseq", "discovery", "missed",
+                   "reviews", "backlog", "sitecheck")
 AUDIT_KEEP = audit.KEEP
 
 
@@ -47,6 +48,16 @@ def _dump():
     return {k: json.dumps(v, separators=(",", ":")) for k, v in out.items()}
 
 
+_PREFIXES = ("client:", "user:", "run:", "session:", "audit:")
+
+
+def _known(key):
+    """True when this version of the code writes keys of this kind, and so may delete one."""
+    if key.startswith("state:"):
+        return key.split(":", 2)[1] in PER_CLIENT_KEYS
+    return key in ("meta", "secrets", "fixes") or key.startswith(_PREFIXES)
+
+
 def save(strict=False):
     """Write whatever changed since the last save. Safe to call after every request.
 
@@ -57,7 +68,10 @@ def save(strict=False):
     texts = _dump()
     hashes = {k: hashlib.sha1(t.encode()).hexdigest() for k, t in texts.items()}
     changed = {k: texts[k] for k in texts if _saved.get(k) != hashes[k]}
-    gone = [k for k in _saved if k not in texts]
+    # Only records of a kind this version writes are removed when they are no longer in memory.
+    # A key it does not know was written by a newer version running beside it (a new per-client
+    # record, say) and is left alone, so an older instance cannot erase a newer one's data.
+    gone = [k for k in _saved if k not in texts and _known(k)]
     if not changed and not gone:
         return True
     found, new_version = persist.write(changed, gone, expect=_local["version"] if strict else None)

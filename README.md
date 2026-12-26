@@ -27,6 +27,8 @@ client and MARS as its own first client.
 | Engine answers | Simulated unless an engine API key is set (see below) |
 | Agent model (drafting, extraction) | Rules fallback unless an open-source model endpoint is reachable |
 | CRM push | Dry run (payload shown) unless sandbox credentials are set |
+| Website check | Real for a client onboarded as a real brand (it fetches the site); a fixed, marked example for demo clients |
+| Lead attribution | Real: an AI referral is claimed only when the visit showed one or the buyer said so. Leads played from the console are labelled as a demo |
 
 Live paths are implemented but have not been exercised against real endpoints yet.
 
@@ -36,6 +38,7 @@ Live paths are implemented but have not been exercised against real endpoints ye
 |---|---|
 | Open-source agent model (Ollama, vLLM, any OpenAI-compatible server) | `AGENT_LLM_BASE_URL` (default `http://localhost:11434/v1`), `AGENT_LLM_MODEL`, `AGENT_LLM_API_KEY` |
 | Live engine probes, used only for clients onboarded as a real brand (demo clients are always simulated) | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY` (optional `*_MODEL` overrides); `AEO_LIVE_TIMEOUT` (seconds per call, default 30), `AEO_RUN_BUDGET_SECONDS` (per engine per run, default 200) |
+| Cost of a live run | `AEO_COST_<ENGINE>` (US dollars per call, default 0.03: a placeholder, not read from the provider's bill) and `AEO_RUN_BUDGET_USD` (a run whose estimate exceeds it is refused). A value that is not a number of zero or more is refused too, never read as "no cap" |
 | CRM sandbox push | `SALESFORCE_BASE_URL` + `SALESFORCE_TOKEN`; same pattern for `DYNAMICS`, `ORACLE`, `HUBSPOT`, `ZOHO`. Add `<CRM>_CUSTOM_FIELDS=1` only when the org has the custom AEO fields |
 | Sign-in | `AEO_ADMIN_USER` (default `admin`), `AEO_ADMIN_PASSWORD`, `AEO_SECRET` (signs session cookies and public chat links; without it a key is generated once and kept in storage). `AEO_TRUSTED_PROXY_HOPS`: how many proxies sit in front of the app, so rate limits use the address the proxy reports; unset, the connection's own address is used and `X-Forwarded-For` is ignored (Vercel is treated as one hop) |
 | Storage | `DATABASE_URL` for PostgreSQL (needs `pip install "psycopg[binary]"`); otherwise SQLite at `data/aeo.db` or `AEO_DB_PATH`. `AEO_PERSIST=0` keeps everything in memory. A PostgreSQL server that is not on this machine is connected with TLS and a verified certificate (`sslmode=verify-full` against the system's trusted authorities, or the `certifi` bundle where the host has none, unless the URL names its own `sslrootcert`); `AEO_DB_SSLMODE` overrides the mode for a private network, and `AEO_DB_CONNECT_TIMEOUT` (default 5 seconds) bounds the wait when the database is down |
@@ -92,12 +95,40 @@ conversation writes a lead to it.
 | Real brand mode: live engine answers only, never simulated | "Real brand" tick box at onboarding; needs an engine API key |
 | Storage that survives a restart, and sign-in with roles | `backend/store/persist.py`, `snapshot.py`, `backend/service/auth.py` |
 
+## What measurement and leads added
+
+| Feature | Where |
+|---|---|
+| 95% range on the score, branded and non-branded questions scored apart, mention, recommendation, top-three and own-site citation rates | `backend/service/measure.py`, Share of answer tab |
+| Holdout questions: probed every week, never given content, compared with the questions being worked on | Questions tab ("Hold out"), `measure.holdout` |
+| "How to read this week": whether a change is inside the range, what the holdout comparison allows, a model change, a changed question set. It never states a cause | `measure.reading` |
+| Question-set version and change log, shown beside the score | `question_set` in `/api/soa` |
+| Every observation keeps its model, prompt version, parser version, time and raw answer; CSV export of the week | `/api/export` |
+| A person reviews a random sample of answers; precision, recall, factual accuracy and framing are reported beside the classifier, never over it | `/api/review`, `/api/accuracy` |
+| Cost estimate and budget cap for live runs | `measure.run_cost` |
+| Lead attribution by basis (observed, self-reported, demo, none), with the visit's campaign and landing page; pipeline value reported per basis | `backend/agents/qualification.py`, `insights.pipeline` |
+| Routing rules to a named sales team, a response time, hard disqualifiers kept apart from fit, a priority score with its parts | Platform tab ("Lead routing"), `qualification.assign`, `qualification.priority` |
+| Sales feedback on each lead (accepted, rejected with reason, meeting, opportunity, won, lost) | Leads tab, `/api/leads/feedback` |
+| Website check: crawler access per engine, sitemap, indexability, text readable without JavaScript, titles, structured data, freshness, broken links. It proposes fixes and changes nothing | `backend/service/sitecheck.py`, Site check and backlog tab |
+| Implementation backlog: issue, evidence, action, owner, due date, expected outcome, status history | `/api/backlog`, Site check and backlog tab |
+| Pilot scorecard: delivery, measurement, visibility, optimisation and pipeline figures, each with the count behind it | `backend/service/kpis.py`, Reports tab |
+
+Notes on these:
+
+- The range treats observations as independent. Repeated runs of one question are not fully independent, so the true range is somewhat wider.
+- The website check only fetches the client's own domain, only public addresses, and caps requests and response size. llms.txt is reported for information: Google says no special file is needed for its AI features.
+- An "observed" referral is what the visitor's browser reported (its referrer, or a `utm_source` tag on the link). The server cannot verify either, so they are recorded as medium and low confidence and are evidence, not proof. A caller who wants to fake one can.
+- The agent asks where the buyer's site is only when the client's fit rules (`criteria.regions`, set on the Platform tab) or a routing rule use the region. It recognises four regions. An answer it cannot read is sent to sales as "Not recognised"; only a recognised region outside the served list screens a buyer out.
+- Storage: a version of the code never deletes a stored key of a kind it does not write, so an older instance running beside a newer one cannot erase the newer one's records. The version deployed before this change does not have that guard.
+- The priority score orders the sales inbox; it does not qualify a lead. Its weights are an illustration (`scoring` on a client in `backend/config.py`) until calibrated against sales outcomes. Decision authority and budget are not asked, so they are not scored.
+- Simulated answers always place the brand inside the numbered list, so mention, recommendation and top-three rates are equal for demo clients.
+
 ## Layout
 
 | Layer | Code |
 |---|---|
 | Experience | `frontend/index.html` |
-| Service | `backend/service/api.py`, `backend/config.py` (`backend/app.py` is the uvicorn entry point) |
+| Service | `backend/service/api.py`, `measure.py`, `kpis.py`, `sitecheck.py`, `insights.py`, `backend/config.py` (`backend/app.py` is the uvicorn entry point) |
 | Agents (LangGraph) | `backend/agents/monitoring.py`, `content.py`, `qualification.py` |
 | Models | `backend/models/gateway.py`: OpenAI-compatible client, per-task routing, rules fallback |
 | Connectors | `backend/connectors/engines.py`, `crm.py`, `publishing.py` |
@@ -107,6 +138,14 @@ conversation writes a lead to it.
 
 Scheduled weekly runs, a CMS publishing adapter (publishing is a dry run),
 the Claude engine adapter (official SDK), and capture routes for Copilot and Google AI Overviews.
+
+Held for the privacy review, and deliberately absent: a consent step and privacy notice in the buyer chat,
+the statement that the buyer is talking to an AI, lead retention and deletion, and company enrichment
+from outside data providers. Until these are settled the public chat page should not be put in front of real buyers.
+
+Also not built: nurture messages after qualification, round-robin and account-owner routing,
+matching a new lead to an existing CRM contact (a repeat push for one conversation is blocked; the same person
+in two conversations is only counted), and a full crawl of the site (the website check reads a sample).
 
 ## Pitch deck and strategy document
 

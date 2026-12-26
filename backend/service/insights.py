@@ -7,6 +7,7 @@ import re
 
 from ..config import DEFAULT_DEAL, ENGINES, MARKETS, PILLARS, RUNS_PER_CELL, STAGES
 from ..connectors import engines
+from . import kpis
 
 ENGINE_NAMES = {e["id"]: e["name"] for e in ENGINES}
 
@@ -139,21 +140,39 @@ def pillars(client, probes, briefs):
             "note": "Indicative platform measures. The weights are placeholders for the VSS scoring rubric."}
 
 
-def pipeline(client, leads, conversations):
+def pipeline(client, leads, conversations, sla_hours=24):
     """The AI sales pipeline as a funnel, with value at the client's own deal assumptions."""
     deal = {**DEFAULT_DEAL, **(client.get("deal") or {})}
     qualified = [x for x in leads if x["outcome"] == "qualified"]
     screened = [x for x in leads if x["outcome"] == "screened_out"]
     value = len(qualified) * deal["avg_value"]
-    by_engine = {}
+    by_engine, basis = {}, {"observed": 0, "self-reported": 0, "demo": 0, "none": 0}
+    late = sum(kpis.lead_overdue(x, sla_hours) for x in leads)
     for x in qualified:
-        name = x["lead"].get("engine") or "Unknown"
+        seen = x["lead"].get("attribution") or {}
+        name = x["lead"].get("engine") or "Not from an AI engine"
         by_engine[name] = by_engine.get(name, 0) + 1
+        basis[seen.get("basis") if seen.get("basis") in basis else "none"] += 1
+    attributed = basis["observed"] + basis["self-reported"]
+    sales = [x.get("sales") or {} for x in qualified]
+    answered = [s for s in sales if s.get("status")]
+    accepted = [s for s in answered if s["status"] != "rejected"]
+    won = [s for s in answered if s["status"] == "won"]
     return {"conversations": conversations, "qualified": len(qualified), "screened_out": len(screened),
             "in_progress": max(conversations - len(qualified) - len(screened), 0),
             "qualified_rate": _pct(len(qualified), len(qualified) + len(screened)),
             "avg_value": deal["avg_value"], "close_rate": deal["close_rate"],
             "pipeline_value": value, "expected_revenue": round(value * deal["close_rate"]),
+            "attribution": basis, "ai_attributed_rate": _pct(attributed, len(qualified)),
+            # Reported apart, so a visit that was seen is never added to one that was only said.
+            "value_by_attribution": {k: v * deal["avg_value"] for k, v in basis.items()},
+            "sla": {"hours": sla_hours, "overdue": late},
+            "sales": {"answered": len(answered), "accepted": len(accepted),
+                      "acceptance_rate": _pct(len(accepted), len(answered)), "won": len(won),
+                      # The average stands in only for a deal with no recorded value; a recorded zero is a zero.
+                      "won_value": sum(deal["avg_value"] if s.get("value") is None else s["value"] for s in won),
+                      "rejected_reasons": sorted({s["reason"] for s in answered
+                                                  if s["status"] == "rejected" and s.get("reason")})},
             "by_engine": [{"engine": k, "leads": v} for k, v in sorted(by_engine.items(), key=lambda kv: -kv[1])],
             "note": "Value is the number of qualified leads times the client's average deal value; "
                     "expected revenue applies the client's close rate. Both are the client's assumptions, in US dollars."}
