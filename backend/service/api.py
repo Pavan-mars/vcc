@@ -15,7 +15,8 @@ from fastapi.responses import FileResponse, StreamingResponse
 
 from .. import config
 from ..agents import content, monitoring, qualification
-from ..config import AGENT_MODELS, BASELINE_WEEK, CLIENTS, CRMS, ENGINES, MARKETS
+from ..config import AGENT_MODELS, BASELINE_WEEK, CLIENTS, CRMS, ENGINES, MARKETS, RUNS_PER_CELL
+from ..config import LOSS_THRESHOLD
 from ..connectors import crm, engines, publishing
 from ..models import gateway
 from ..store import audit, db
@@ -53,13 +54,20 @@ def week_probes(cid, week):
     live_ids = {q["id"] for q in client["questions"]}
     stored = [p for p in STATE["runs"].get((cid, week), []) if p["q"] in live_ids]
     have = {p["q"] for p in stored}
-    return stored + [{"q": q["id"], "engine": e["id"], "market": m,
-                      "status": engines._sim_status(client, q, e["id"], m, week)}
-                     for q in client["questions"] if q["id"] not in have for e in ENGINES for m in MARKETS]
+    return stored + [{"q": q["id"], "engine": e["id"], "market": m, "run": r,
+                      "status": engines._sim_status(client, q, e["id"], m, week, r)}
+                     for q in client["questions"] if q["id"] not in have
+                     for e in ENGINES for m in MARKETS for r in range(RUNS_PER_CELL)]
 
 
 def share(probes):
     return round(100 * sum(p["status"] == "named" for p in probes) / max(len(probes), 1), 1)
+
+
+def run_spread(probes):
+    """Share of answer computed separately for each run: the run-to-run spread behind the score."""
+    runs = sorted({p["run"] for p in probes})
+    return [share([p for p in probes if p["run"] == r]) for r in runs]
 
 
 def cell(items):
@@ -171,6 +179,7 @@ def soa(client: str, view: str = "question"):
     delta = round(trend[-1] - trend[-2], 1) if len(trend) > 1 else 0
     return {"week": week, "score": trend[-1], "delta": delta, "trend": trend, "columns": cols, "rows": rows,
             "aggregate": view != "question", "can_run": week == BASELINE_WEEK, "samples": len(probes),
+            "runs": RUNS_PER_CELL, "by_run": run_spread(probes),
             "shipped": STATE["shipped"][client], "changes": STATE["changes"][client], "loop": loop_state(client)}
 
 
@@ -179,7 +188,7 @@ def sse(event):
 
 
 NODE_TEXT = {
-    "plan_probes": lambda u: f"Planned {len(u['plan'])} probes (questions x engines x markets)",
+    "plan_probes": lambda u: f"Planned {len(u['plan'])} probes (questions x engines x markets x {RUNS_PER_CELL} runs)",
     "probe_engine": lambda u: (f"Probed {ENGINE_NAMES[u['answers'][0]['engine']]}: "
                                f"{len(u['answers'])} answers ({u['answers'][0]['mode']})"),
     "classify_answers": lambda u: f"Classified {len(u['probes'])} answers as named, cited or absent",
@@ -187,7 +196,8 @@ NODE_TEXT = {
                        f"({u['summary']['named']} named of {u['summary']['probes']})",
     "detect_changes": lambda u: (f"{len(u['changes'])} question(s) lost ground: "
                                  + "; ".join(f"{c['question']} on {ENGINE_NAMES[c['engine']]}" for c in u['changes'])
-                                 if u["changes"] else "No losses against last week"),
+                                 if u["changes"] else "No losses against last week")
+                                + f". {u['noise_cells']} cell(s) moved within run-to-run noise and were not flagged",
 }
 
 
@@ -430,8 +440,11 @@ def report(client: str):
                      "before": b.get("before"), "after": b.get("after")} for b in STATE["briefs"][client]],
         "leads": {"qualified": sum(x["outcome"] == "qualified" for x in STATE["leads"][client]),
                   "screened_out": sum(x["outcome"] == "screened_out" for x in STATE["leads"][client])},
-        "method": (f"{len(c['questions'])} questions x {len(ENGINES)} engines x {len(MARKETS)} markets, one run "
-                   f"per cell. {live} of {len(ENGINES)} engines probed live; the rest are simulated."),
+        "runs": RUNS_PER_CELL, "by_run": run_spread(probes),
+        "method": (f"{len(c['questions'])} questions x {len(ENGINES)} engines x {len(MARKETS)} markets x "
+                   f"{RUNS_PER_CELL} runs. A loss is flagged when a cell's named rate falls by more than "
+                   f"{round(100 * LOSS_THRESHOLD)} points. {live} of {len(ENGINES)} engines probed live; "
+                   f"the rest are simulated."),
     }
 
 

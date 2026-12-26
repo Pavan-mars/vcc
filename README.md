@@ -58,6 +58,10 @@ and a layered architecture.
 
 A brief cannot be published until a reviewer approves it; the API refuses the request otherwise.
 
+Every question, engine and market cell is probed several times (`AEO_RUNS_PER_CELL`, default 3) and
+reported as a rate. A loss is flagged only when a cell's rate falls by more than 25 points, so a
+probe landing differently between runs is not reported as a loss.
+
 ## Layout
 
 | Layer | Code |
@@ -72,5 +76,5 @@ A brief cannot be published until a reviewer approves it; the API refuses the re
 ## Not built yet
 
 Persistence (the store is in memory and resets on restart), authentication and roles, scheduled
-weekly runs, repeated sampling per cell, a CMS publishing adapter (publishing is a dry run),
+weekly runs, a CMS publishing adapter (publishing is a dry run),
 the Claude engine adapter (official SDK), and capture routes for Copilot and Google AI Overviews.

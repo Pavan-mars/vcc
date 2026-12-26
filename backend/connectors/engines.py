@@ -25,7 +25,7 @@ def engine_mode(engine):
     return "simulated"
 
 
-def _sim_status(client, q, engine_id, market, week):
+def _sim_status(client, q, engine_id, market, week, run=0):
     drop = client.get("scripted_drop") or {}
     scripted = drop.get("q") == q["id"] and drop.get("engine") == engine_id
     if (client["id"], q["id"], engine_id) in FIXES:
@@ -36,15 +36,16 @@ def _sim_status(client, q, engine_id, market, week):
     strength = 0.25 + 0.011 * w + q["bias"] + ENGINE_BASE[engine_id] + MARKET_BASE[market]
     if client["id"] == "mars":
         strength -= 0.10
-    r = _unit(client["id"], q["id"], engine_id, market)
+    # Each run of the same probe lands slightly differently, as real engine answers do.
+    r = _unit(client["id"], q["id"], engine_id, market) + (_unit(client["id"], q["id"], engine_id, market, "run", run, week) - 0.5) * 0.16
     if r < strength:
         return "named"
     return "cited" if r < strength + 0.22 else "absent"
 
 
-def _sim_answer(client, q, engine_id, market, week):
-    status = _sim_status(client, q, engine_id, market, week)
-    seed = _unit(client["id"], q["id"], engine_id, market, "order")
+def _sim_answer(client, q, engine_id, market, week, run=0):
+    status = _sim_status(client, q, engine_id, market, week, run)
+    seed = _unit(client["id"], q["id"], engine_id, market, "order", run)
     comps = client["competitors"][:]
     comps = comps[int(seed * 3):] + comps[:int(seed * 3)]
     names = comps[:3]
@@ -62,7 +63,7 @@ def _sim_answer(client, q, engine_id, market, week):
     return {"text": text, "citations": cited, "mode": "simulated"}
 
 
-def probe(client_id, q, engine, market, week):
+def probe(client_id, q, engine, market, week, run=0):
     client = CLIENTS[client_id]
     if engine_mode(engine) == "live":
         out = llm.chat(engine["base_url"], os.environ.get(engine["model_env"], engine["model"]),
@@ -71,7 +72,7 @@ def probe(client_id, q, engine, market, week):
                        api_key=os.environ[engine["key_env"]])
         if "text" in out:
             return {"text": out["text"], "citations": out["citations"], "mode": "live"}
-    return _sim_answer(client, q, engine["id"], market, week)
+    return _sim_answer(client, q, engine["id"], market, week, run)
 
 
 def classify(client_id, answer):

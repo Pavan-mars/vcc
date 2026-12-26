@@ -71,6 +71,7 @@ pre{background:#0f172a;color:#d7dce6;padding:12px;border-radius:8px;overflow:aut
 .steps{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .steps span{background:#eef0ff;color:#312e81;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600}
 .steps span+span::before{content:"→ ";color:#818cf8}
+.steps.plain span+span::before{content:""}
 .chat{display:flex;flex-direction:column;gap:8px;min-height:230px;max-height:340px;overflow:auto;padding:4px}
 .m{max-width:85%;padding:8px 12px;border-radius:12px}
 .m.a{background:#eef0f4;align-self:flex-start}
@@ -184,6 +185,7 @@ h3.t{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
     <div class="card">
       <h2>Share of answer · <span id="wk"></span></h2>
       <div><span class="kpi" id="score"></span><span class="delta" id="delta"></span></div>
+      <div class="muted" id="spread" style="font-size:12px;margin-top:6px"></div>
       <svg id="spark" viewBox="0 0 260 60" width="100%" height="60" role="img" aria-label="Weekly share of answer trend"></svg>
       <div class="seg" id="views">
         <button data-v="question" class="on">By question</button>
@@ -300,20 +302,21 @@ async function loadSoa(){
   const d=await api(`/api/soa?client=${client}&view=${view}`);
   lastChanges=d.changes||[];
   $("#loop").innerHTML=d.loop.map((s,i)=>`<li class="${s.done?"done":""}"><b>${s.done?"✓":i+1}</b>${esc(s.name)}</li>`).join("");
+  $("#spread").textContent=`${d.samples} probes · ${d.runs} runs per cell · range across runs ${Math.round(Math.min(...d.by_run))}–${Math.round(Math.max(...d.by_run))}%`;
   $("#wk").textContent="week "+d.week; $("#score").textContent=Math.round(d.score)+"%";
   const dl=$("#delta"); dl.textContent=(d.delta>0?"+":"")+Math.round(d.delta)+" pts this week"; dl.className="delta "+(d.delta<0?"down":"up");
   const t=d.trend,mn=Math.min(...t)-2,mx=Math.max(...t)+2,x=i=>6+i*(248/(t.length-1)),y=v=>54-(v-mn)/(mx-mn)*46;
   $("#spark").innerHTML=`<polyline fill="none" stroke="#4338ca" stroke-width="2.5" stroke-linejoin="round" points="${t.map((v,i)=>x(i)+","+y(v)).join(" ")}"/><circle cx="${x(t.length-1)}" cy="${y(t.at(-1))}" r="4" fill="${d.delta<0?"#b91c1c":"#4338ca"}"/>`;
   $("#run").disabled=!d.can_run; $("#run").textContent=d.can_run?"Run this week's probe":"Week "+d.week+" probe complete";
   $("#soa-title").textContent=C().name; $("#soa-sub").textContent=C().tagline;
-  $("#hint").textContent=d.aggregate?"Cells show the share of probes where the brand is named.":"Select any cell to see the answers and act on a gap.";
+  $("#hint").textContent=d.aggregate?"Cells show the share of probes where the brand is named.":"A percentage is the share of that cell's probes that name the brand. Select any cell to see the answers and act on a gap.";
   let h=`<tr><th class="l"></th>${d.columns.map(c=>`<th>${esc(c)}</th>`).join("")}</tr>`;
   for(const r of d.rows){
     h+=`<tr><td class="l">${esc(r.label)}${r.sub?`<small>${esc(r.sub)}</small>`:""}</td>`;
     for(const c of r.cells){
       const lost=lastChanges.some(x=>x.q===r.q&&x.engine===c.engine)&&c.status!=="named";
-      const lab=d.aggregate?c.pct+"%":(lost?"✕":c.status==="named"?"✓":c.status==="cited"?"cited":"–");
-      const tip=`${c.named} of ${c.total} probes named`;
+      const lab=d.aggregate?c.pct+"%":(lost?"✕ "+c.pct+"%":c.named===c.total?"✓":c.named?c.pct+"%":c.cited?"cited":"–");
+      const tip=`Named in ${c.named} of ${c.total} probes (${d.runs} runs in each market)`;
       h+=r.q?`<td class="c click ${c.status}" tabindex="0" role="button" title="${tip}" aria-label="${esc(r.label)}, ${engName(c.engine)}: ${c.status}" data-q="${r.q}" data-e="${c.engine}" ${lost?'style="border:2px solid #b91c1c;color:#b91c1c"':""}>${lab}</td>`
             :`<td class="c ${c.status}" title="${c.named} of ${c.total} probes named">${lab}</td>`;
     }
@@ -323,7 +326,7 @@ async function loadSoa(){
   $$("#grid td.click").forEach(td=>{const go=()=>openCell(td.dataset.q,td.dataset.e);td.onclick=go;td.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}});
   let m="";
   const open=lastChanges.filter(x=>!d.shipped.some(s=>s.engine===engName(x.engine)&&s.question===x.question));
-  for(const x of open) m+=`<div class="alert"><b>One answer dropped the brand.</b> "${esc(x.question)}" on ${engName(x.engine)} lost ${x.lost_markets} market(s) this week. Select the marked cell to generate the content change.</div>`;
+  for(const x of open) m+=`<div class="alert"><b>One answer dropped the brand.</b> "${esc(x.question)}" on ${engName(x.engine)} fell from ${x.before}% to ${x.now}% of ${x.samples} probes this week, more than run-to-run noise. Select the marked cell to generate the content change.</div>`;
   $("#soa-sub").textContent=C().tagline+" · "+d.samples+" probes this week";
   for(const s of d.shipped) m+=`<div class="good"><b>Content change shipped.</b> "${esc(s.question)}" on ${esc(s.engine)}: share of answer ${Math.round(s.before)}% → ${Math.round(s.after)}% on re-probe.</div>`;
   $("#soa-msg").innerHTML=m;
@@ -345,7 +348,8 @@ async function openCell(q,e){
   const gap=d.probes.some(p=>p.status!=="named");
   dr.innerHTML=`<div class="row"><h3>${esc(d.engine)}</h3><div class="sp"></div><button id="dx">Close</button></div>
    <div style="font-weight:600">${esc(d.question.text)}</div><div class="muted">${esc(d.question.persona)} · ${esc(d.question.stage)}</div>
-   ${d.probes.map(p=>`<div class="ans"><div class="row"><b>${esc(p.market)}</b><span class="badge ${p.status==="named"?"b-live":p.status==="cited"?"b-neu":"b-bad"}">${p.status}${p.rank?" · rank "+p.rank:""}</span><span class="badge ${p.mode==="live"?"b-live":"b-sim"}">${p.mode}</span></div>${esc(p.text)}<div class="src">Sources: ${esc((p.citations||[]).join(", ")||"none returned")}</div></div>`).join("")}
+   <div class="steps plain" style="margin:10px 0">${[...new Set(d.probes.map(p=>p.market))].map(m=>{const g=d.probes.filter(p=>p.market===m);return `<span>${esc(m)}: named in ${g.filter(p=>p.status==="named").length} of ${g.length} runs</span>`}).join("")}</div>
+   ${d.probes.slice().sort((a,b)=>a.market.localeCompare(b.market)||a.run-b.run).map(p=>`<div class="ans"><div class="row"><b>${esc(p.market)}</b><span class="badge b-neu">run ${p.run+1}</span><span class="badge ${p.status==="named"?"b-live":p.status==="cited"?"b-neu":"b-bad"}">${p.status}${p.rank?" · rank "+p.rank:""}</span><span class="badge ${p.mode==="live"?"b-live":"b-sim"}">${p.mode}</span></div>${esc(p.text)}<div class="src">Sources: ${esc((p.citations||[]).join(", ")||"none returned")}</div></div>`).join("")}
    <div id="briefbox"></div>`;
   $("#dx").onclick=()=>dr.classList.remove("open");
   const H=t=>`<h2 style="font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin-top:16px">${t}</h2>`;
@@ -413,10 +417,10 @@ async function loadReport(){
   const bars=L=>L.map(x=>`<tr><td>${esc(x.name)}</td><td style="width:55%"><div class="bar"><i style="width:${x.pct}%"></i></div></td><td>${x.pct}%</td></tr>`).join("");
   $("#report").innerHTML=`<h3 class="t">${esc(r.client)} · week ${r.week}</h3>
    <div><span class="kpi">${Math.round(r.score)}%</span><span class="delta ${r.delta<0?"down":"up"}">${r.delta>0?"+":""}${r.delta} pts on last week</span></div>
-   <p class="muted">Share of answer: named in ${r.named} of ${r.probes} probes. Cited but not named in ${r.cited}; absent in ${r.absent}.</p>
+   <p class="muted">Share of answer: named in ${r.named} of ${r.probes} probes (${r.runs} runs per cell; range across runs ${Math.round(Math.min(...r.by_run))}–${Math.round(Math.max(...r.by_run))}%). Cited but not named in ${r.cited}; absent in ${r.absent}.</p>
    <b>By AI engine</b><table class="tbl" style="width:100%">${bars(r.by_engine)}</table>
    <b style="display:block;margin-top:12px">By market</b><table class="tbl" style="width:100%">${bars(r.by_market)}</table>
-   <b style="display:block;margin-top:12px">Losses this week</b>${r.losses.length?r.losses.map(x=>`<div class="ans">${esc(x.question)} on ${engName(x.engine)}: lost ${x.lost_markets} market(s)</div>`).join(""):`<p class="muted">None flagged.</p>`}
+   <b style="display:block;margin-top:12px">Losses this week</b>${r.losses.length?r.losses.map(x=>`<div class="ans">${esc(x.question)} on ${engName(x.engine)}: named rate ${x.before}% → ${x.now}% over ${x.samples} probes</div>`).join(""):`<p class="muted">None flagged.</p>`}
    <b>Content actions</b>${r.actions.length?r.actions.map(x=>`<div class="ans">${esc(x.question)} on ${esc(x.engine)}: ${esc(x.status)}${x.after!=null?` · ${Math.round(x.before)}% → ${Math.round(x.after)}%`:""}</div>`).join(""):`<p class="muted">None yet.</p>`}
    <b>Nearest opportunities</b><p class="muted">${r.near_total} question and engine pairs cite the brand's site without naming the brand.${r.near.length?" For example: "+r.near.slice(0,3).map(x=>esc(x.question)+" on "+esc(x.engine)).join("; ")+".":""}</p>
    <b>AI sales pipeline</b><p class="muted">${r.leads.qualified} lead(s) qualified and routed, ${r.leads.screened_out} screened out.</p>

@@ -5,7 +5,7 @@ from typing import Annotated, Optional, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
-from ..config import CLIENTS, ENGINES, MARKETS
+from ..config import CLIENTS, ENGINES, LOSS_THRESHOLD, MARKETS, RUNS_PER_CELL
 from ..connectors import engines
 
 
@@ -18,13 +18,14 @@ class MonitorState(TypedDict, total=False):
     probes: list
     summary: dict
     changes: list
+    noise_cells: int
 
 
 def plan_probes(state):
     client = CLIENTS[state["client_id"]]
     only = state.get("only") or {}
-    plan = [{"q": q["id"], "engine": e["id"], "market": m}
-            for q in client["questions"] for e in ENGINES for m in MARKETS
+    plan = [{"q": q["id"], "engine": e["id"], "market": m, "run": r}
+            for q in client["questions"] for e in ENGINES for m in MARKETS for r in range(RUNS_PER_CELL)
             if only.get("q", q["id"]) == q["id"] and only.get("engine", e["id"]) == e["id"]]
     return {"plan": plan}
 
@@ -44,7 +45,7 @@ def probe_engine(task):
     qs = {q["id"]: q for q in client["questions"]}
     out = []
     for item in task["items"]:
-        ans = engines.probe(task["client_id"], qs[item["q"]], engine, item["market"], task["week"])
+        ans = engines.probe(task["client_id"], qs[item["q"]], engine, item["market"], task["week"], item["run"])
         out.append({**item, **ans})
     return {"answers": out}
 
@@ -57,7 +58,11 @@ def classify_answers(state):
 def score(state):
     probes = state["probes"]
     named = sum(p["status"] == "named" for p in probes)
-    return {"summary": {"probes": len(probes), "named": named,
+    per_run = {}
+    for p in probes:
+        per_run.setdefault(p["run"], []).append(p["status"] == "named")
+    by_run = [round(100 * sum(v) / len(v), 1) for _, v in sorted(per_run.items())]
+    return {"summary": {"probes": len(probes), "named": named, "runs": len(by_run), "by_run": by_run,
                         "cited": sum(p["status"] == "cited" for p in probes),
                         "absent": sum(p["status"] == "absent" for p in probes),
                         "live": sum(p["mode"] == "live" for p in probes),
@@ -65,21 +70,27 @@ def score(state):
 
 
 def detect_changes(state):
-    """Compare each question x engine cell with the previous week and flag losses."""
+    """Compare each question x engine cell's named rate with last week.
+
+    A cell is flagged only when its rate falls by more than LOSS_THRESHOLD, so a probe or two
+    landing differently between runs is not reported as a loss.
+    """
     client = CLIENTS[state["client_id"]]
     qs = {q["id"]: q for q in client["questions"]}
     cells = {}
     for p in state["probes"]:
         cells.setdefault((p["q"], p["engine"]), []).append(p)
-    changes = []
+    changes, noise = [], 0
     for (qid, eid), items in cells.items():
-        now = sum(p["status"] == "named" for p in items)
-        before = sum(engines._sim_status(client, qs[qid], eid, p["market"], state["week"] - 1) == "named"
-                     for p in items)
-        if now < before:
-            changes.append({"q": qid, "engine": eid, "question": qs[qid]["short"],
-                            "lost_markets": before - now, "type": "dropped"})
-    return {"changes": changes}
+        now = sum(p["status"] == "named" for p in items) / len(items)
+        before = sum(engines._sim_status(client, qs[qid], eid, p["market"], state["week"] - 1, p["run"]) == "named"
+                     for p in items) / len(items)
+        if before - now > LOSS_THRESHOLD:
+            changes.append({"q": qid, "engine": eid, "question": qs[qid]["short"], "samples": len(items),
+                            "before": round(100 * before), "now": round(100 * now), "type": "dropped"})
+        elif now != before:
+            noise += 1
+    return {"changes": changes, "noise_cells": noise}
 
 
 def build_graph():

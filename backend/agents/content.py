@@ -30,7 +30,7 @@ def diagnose_gap(state):
         for name in client["competitors"]:
             if name.lower() in p["text"].lower():
                 rivals[name] = rivals.get(name, 0) + 1
-    absent = [p["market"] for p in state["probes"] if p["status"] != "named"]
+    absent = list(dict.fromkeys(p["market"] for p in state["probes"] if p["status"] != "named"))
     own = [s for s in sources if client["domain"] in s]
     return {"diagnosis": {
         "markets_missing": absent,

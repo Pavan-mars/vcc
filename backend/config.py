@@ -17,7 +17,13 @@ ENGINES = [
      "note": "No public answer API: SERP-capture connector"},
 ]
 
+import os
+
 BASELINE_WEEK = 14  # last week of seeded history; the next probe run is week 15
+# Answers vary between runs, so every question x engine x market cell is probed several times
+# and reported as a rate. A loss is flagged only when the rate falls by more than LOSS_THRESHOLD.
+RUNS_PER_CELL = max(1, int(os.environ.get("AEO_RUNS_PER_CELL", "3")))
+LOSS_THRESHOLD = 0.25
 
 MARKETS = ["United States", "Canada", "Europe", "India"]
 
