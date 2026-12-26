@@ -50,6 +50,7 @@ STATUS_LABEL = {"draft": "draft, awaiting approval", "approved": "approved, read
 LOCK = threading.RLock()          # guards check-then-change sequences on shared state
 _session_locks = {}               # one lock per buyer conversation, so a turn is processed once
 
+STORAGE_DOWN = "Storage is not reachable just now. Try again shortly."
 OPEN_PATHS = {"/api/login", "/api/session", "/api/logout", "/api/public/chat"}
 ADMIN_PATHS = ("/api/users", "/api/reset")
 STAFF_PATHS = ("/api/audit", "/api/discover")   # internal working detail, not for client accounts
@@ -81,7 +82,7 @@ def commit(change):
             try:
                 snapshot.sync()
             except Exception as exc:
-                raise HTTPException(503, "Storage is not reachable just now. Try again shortly.") from exc
+                raise HTTPException(503, STORAGE_DOWN) from exc
             try:
                 result = change()
             except HTTPException as exc:
@@ -89,7 +90,7 @@ def commit(change):
             try:
                 saved = snapshot.save(strict=True)
             except Exception as exc:
-                raise HTTPException(503, "Storage is not reachable just now. Try again shortly.") from exc
+                raise HTTPException(503, STORAGE_DOWN) from exc
             if saved:
                 if refused:
                     raise refused
@@ -133,6 +134,10 @@ async def guard(request: Request, call_next):
     """Same-origin check, sign-in, role limits, and a save after every change."""
     path = request.url.path
     is_api = path.startswith("/api/")
+    if not ensure_started() and path != "/":
+        # No store has been loaded, so nothing can be answered from memory either: accounts,
+        # clients and the signing key all live in storage. The page itself is a static file.
+        return JSONResponse({"detail": STORAGE_DOWN}, status_code=503)
     if path != "/":
         # Pick up what other instances wrote, for every page that reads the store (pages, the
         # staff documents and the public chat page included). When storage cannot be reached,
@@ -143,7 +148,7 @@ async def guard(request: Request, call_next):
         except Exception as exc:
             print(f"[storage] sync failed: {type(exc).__name__}: {exc}"[:300])
             if path not in OPEN_PATHS or path == "/api/public/chat":
-                return JSONResponse({"detail": "Storage is not reachable just now. Try again shortly."}, status_code=503)
+                return JSONResponse({"detail": STORAGE_DOWN}, status_code=503)
     if is_api:
         origin = request.headers.get("origin")
         site = request.headers.get("sec-fetch-site")
@@ -245,7 +250,35 @@ def start():
         snapshot.save()
 
 
-start()
+START_RETRY_SECONDS = 3
+_boot = {"ready": False, "tried": None}
+
+
+def ensure_started():
+    """Start the store if it has not started yet. False while storage cannot be reached.
+
+    When storage is down as the server comes up, the server still comes up: it holds no store,
+    answers every request that needs one with a plain message, and tries again on a later request
+    (at most once every few seconds). It must not seed a fresh store in memory meanwhile, because
+    saving that once storage returned would overwrite what is really stored."""
+    if _boot["ready"]:
+        return True
+    with LOCK:
+        if _boot["ready"]:
+            return True
+        if _boot["tried"] is not None and time.monotonic() - _boot["tried"] < START_RETRY_SECONDS:
+            return False
+        try:
+            start()
+        except Exception as exc:
+            _boot["tried"] = time.monotonic()
+            print(f"[storage] start-up could not reach storage: {type(exc).__name__}: {exc}"[:300])
+            return False
+        _boot["ready"] = True
+        return True
+
+
+ensure_started()
 
 
 def client_or_404(cid):
