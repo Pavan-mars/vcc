@@ -14,11 +14,13 @@ class QualifyState(TypedDict, total=False):
     message: str
     lead: dict
     crm_id: str
+    push_key: str         # identifies this conversation's CRM push, so it is sent once
     fit: dict
     outcome: str          # asking | qualified | screened_out | delivery_failed
     reply: str
     crm_result: dict
     extracted_by: str
+    replied_by: str
 
 
 FIELDS = ["problem", "company_size", "vertical", "project_scope", "timeline", "name", "email", "company"]
@@ -128,6 +130,15 @@ def decide(state):
     return "ask_next" if any(not lead.get(k) for k in needed) else "route_to_crm"
 
 
+def _grounded(written, client, message, question):
+    """Reject a model reply that states a figure, price or percentage found nowhere in the client's
+    proof points, the buyer's own message or the scripted question, or that asks nothing."""
+    allowed = " ".join(client.get("proof_points") or []) + " " + message + " " + question
+    known = set(re.findall(r"\d[\d,.]*", allowed))
+    stated = re.findall(r"\d[\d,.]*", written)
+    return "?" in written and all(n in known for n in stated) and not re.search(r"[$£€]|guarantee", written, re.I)
+
+
 def ask_next(state):
     lead = state["lead"]
     if not lead.get("problem"):
@@ -140,12 +151,23 @@ def ask_next(state):
         reply = "And when do you need this live?"
     else:
         reply = "That sounds like a fit. Who should our team contact? A name, company and work email is enough."
-    return {"reply": reply, "outcome": "asking"}
+    # With a model connected the agent answers what the buyer asked, then asks the same next question.
+    client = CLIENTS[state["client_id"]]
+    written = llm.agent_chat(
+        f"You are the assistant on the website of {client['name']}. Reply to the buyer in at most two short "
+        "sentences. If they asked something, answer it using only these facts: "
+        + "; ".join(client.get("proof_points") or ["no further facts"]) + ". Never state prices, dates or "
+        "commitments that are not in those facts. Then ask exactly this, in your own words: " + reply,
+        state["message"], task="converse", timeout=30)
+    if written and written.strip() and _grounded(written, client, state["message"], reply):
+        return {"reply": written.strip()[:700], "outcome": "asking", "replied_by": llm.model_for("converse")}
+    return {"reply": reply, "outcome": "asking",
+            "replied_by": "rules (model reply rejected: unsupported claim)" if written else "rules"}
 
 
 def route_to_crm(state):
     lead = {**state["lead"], "fit": state["fit"]}
-    result = crm.push(state["crm_id"], lead)
+    result = crm.push(state["crm_id"], lead, idem=state.get("push_key"))
     if result["mode"] == "failed":
         # The CRM did not accept the lead: do not tell the buyer it reached sales, and leave the
         # conversation open so the next message retries the push.

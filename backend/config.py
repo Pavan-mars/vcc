@@ -1,9 +1,29 @@
 """Seed configuration for the prototype. Everything here is illustrative demo data."""
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_env_file():
+    """Read KEY=VALUE lines from a local .env (never committed) without overriding the real environment."""
+    path = ROOT / ".env"
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip('"'))
+
+
+_load_env_file()
 
 ENGINES = [
-    # key_env set + reachable  => probed live through an OpenAI-compatible chat endpoint
+    # key_env set => probed live for real-brand clients, with the engine's web search on.
+    # Demo clients are always simulated.
     {"id": "chatgpt", "name": "ChatGPT", "access": "api", "base_url": "https://api.openai.com/v1",
-     "model_env": "OPENAI_MODEL", "model": "gpt-4o", "key_env": "OPENAI_API_KEY"},
+     "model_env": "OPENAI_MODEL", "model": "gpt-4o-search-preview", "key_env": "OPENAI_API_KEY"},
     {"id": "claude", "name": "Claude", "access": "sdk", "key_env": "ANTHROPIC_API_KEY",
      "note": "Official Anthropic SDK adapter (build plan, sprint 1)"},
     {"id": "gemini", "name": "Gemini", "access": "api",
@@ -16,8 +36,6 @@ ENGINES = [
     {"id": "ai_overviews", "name": "AI Overviews", "access": "capture",
      "note": "No public answer API: SERP-capture connector"},
 ]
-
-import os
 
 BASELINE_WEEK = 14  # last week of seeded history; the next probe run is week 15
 # Answers vary between runs, so every question x engine x market cell is probed several times
@@ -94,6 +112,7 @@ CLIENTS = {
                      "scopes": ["line retrofit", "new line", "controls upgrade"]},
         "agent_opening": "Hi, thanks for stopping by. What are you trying to fix?",
         "crm": "salesforce",
+        "deal": {"avg_value": 250000, "close_rate": 0.2},
     },
     "mars": {
         "id": "mars",
@@ -134,12 +153,24 @@ CLIENTS = {
                      "scopes": ["agentic ai", "sdlc transformation", "data platform", "mlops"]},
         "agent_opening": "Hello. What are you looking to build or improve with AI?",
         "crm": "dynamics",
+        "deal": {"avg_value": 400000, "close_rate": 0.15},
     },
 }
 
 ENGINE_BASE = {"chatgpt": 0.02, "claude": 0.04, "gemini": -0.04, "perplexity": 0.10,
                "copilot": 0.0, "ai_overviews": -0.06}
 MARKET_BASE = {"United States": 0.05, "Canada": 0.04, "Europe": -0.02, "India": -0.10}
+
+# Pipeline value assumptions for a client that has not set its own (US dollars).
+DEFAULT_DEAL = {"avg_value": 50000, "close_rate": 0.2}
+
+# The five pillars of the VSS method, in the order VSS presents them.
+PILLARS = ["Query mapping", "Answer-first content", "Platform authority", "Schema and markup",
+           "Continuous monitoring"]
+
+# Agency branding on the client-facing report. Changed in the console, stored with the demo state.
+DEFAULT_BRAND = {"agency": "Velocity Sales Solutions", "accent": "#4338ca",
+                 "footer": "Adaptive AEO programme · weekly report"}
 
 # Options offered when onboarding a client or tagging a question.
 PERSONAS = ["CEO", "COO", "CFO", "CIO", "CTO", "Plant manager", "Operations lead", "Head of AI"]

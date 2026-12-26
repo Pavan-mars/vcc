@@ -35,8 +35,12 @@ Live paths are implemented but have not been exercised against real endpoints ye
 | Purpose | Variables |
 |---|---|
 | Open-source agent model (Ollama, vLLM, any OpenAI-compatible server) | `AGENT_LLM_BASE_URL` (default `http://localhost:11434/v1`), `AGENT_LLM_MODEL`, `AGENT_LLM_API_KEY` |
-| Live engine probes | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY` (optional `*_MODEL` overrides) |
-| CRM sandbox push | `SALESFORCE_BASE_URL` + `SALESFORCE_TOKEN`; same pattern for `DYNAMICS`, `ORACLE`, `HUBSPOT`, `ZOHO` |
+| Live engine probes, used only for clients onboarded as a real brand (demo clients are always simulated) | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY` (optional `*_MODEL` overrides); `AEO_LIVE_TIMEOUT` (seconds per call, default 30), `AEO_RUN_BUDGET_SECONDS` (per engine per run, default 200) |
+| CRM sandbox push | `SALESFORCE_BASE_URL` + `SALESFORCE_TOKEN`; same pattern for `DYNAMICS`, `ORACLE`, `HUBSPOT`, `ZOHO`. Add `<CRM>_CUSTOM_FIELDS=1` only when the org has the custom AEO fields |
+| Sign-in | `AEO_ADMIN_USER` (default `admin`), `AEO_ADMIN_PASSWORD`, `AEO_SECRET` (signs session cookies and public chat links; without it a key is generated once and kept in storage). `AEO_TRUSTED_PROXY_HOPS`: how many proxies sit in front of the app, so rate limits use the address the proxy reports; unset, the connection's own address is used and `X-Forwarded-For` is ignored (Vercel is treated as one hop) |
+| Storage | `DATABASE_URL` for PostgreSQL (needs `pip install "psycopg[binary]"`); otherwise SQLite at `data/aeo.db` or `AEO_DB_PATH`. `AEO_PERSIST=0` keeps everything in memory. A PostgreSQL server that is not on this machine is connected with TLS and a verified certificate (`sslmode=verify-full` against the system's trusted authorities, unless the URL names its own `sslrootcert`); `AEO_DB_SSLMODE` overrides the mode for a private network, and `AEO_DB_CONNECT_TIMEOUT` (default 5 seconds) bounds the wait when the database is down |
+
+These can also go in a `.env` file at the repo root, which is not committed.
 
 Model tags, engines, CRMs, clients, questions and fit criteria are all in `backend/config.py`.
 
@@ -69,10 +73,24 @@ the re-probe names the brand; until then it stays "published, not yet verified".
 
 ## Access
 
-There is no sign-in. The console is a single-operator prototype meant to run on localhost: do not
-expose the port to a network. The API refuses requests from other origins, and anything that
-launches probes or changes state is a POST. Set CRM credentials only for a sandbox org, because a
-qualifying conversation writes a lead to it.
+Every screen needs a sign-in. There are three roles: administrator (everything, including users and
+the demo reset), strategist (all client work) and client (read-only, limited to one client). On the
+first start with no `AEO_ADMIN_PASSWORD` set, an `admin` user is created with a generated password,
+which is written to `.env`; read it there (if `.env` cannot be written, no account is created and sign-in stays off until the password is set). More users are added on the Platform tab. A demo reset keeps staff accounts and removes the accounts of clients it removes. The API refuses
+requests from other origins. Set CRM credentials only for a sandbox org, because a qualifying
+conversation writes a lead to it.
+
+## What the demo upgrade added
+
+| Feature | Where |
+|---|---|
+| Portfolio of all clients, biggest loss first | `/api/portfolio`, Portfolio tab |
+| Share of answer against competitors, source map, five-pillar scorecard | `backend/service/insights.py`, Competitors and sources tab |
+| Question discovery agent (up to 200 candidates, 30 to 50 proposed) | `backend/agents/discovery.py`, Questions tab |
+| Pipeline value from qualified leads and the client's deal assumptions | `insights.pipeline`, Leads tab |
+| Client-ready printable report with the agency's branding | `/report?client=...`, `backend/service/report_page.py` |
+| Real brand mode: live engine answers only, never simulated | "Real brand" tick box at onboarding; needs an engine API key |
+| Storage that survives a restart, and sign-in with roles | `backend/store/persist.py`, `snapshot.py`, `backend/service/auth.py` |
 
 ## Layout
 
@@ -87,13 +105,12 @@ qualifying conversation writes a lead to it.
 
 ## Not built yet
 
-Persistence (the store is in memory and resets on restart), authentication and roles, scheduled
-weekly runs, a CMS publishing adapter (publishing is a dry run),
+Scheduled weekly runs, a CMS publishing adapter (publishing is a dry run),
 the Claude engine adapter (official SDK), and capture routes for Copilot and Google AI Overviews.
 
 ## Pitch deck, strategy document and hosting
 
-`public/deck.html` is the pitch deck and `public/strategy.pdf` the delivery strategy; the console
-links to both from its header. `main.py` is the entry point Vercel uses, and Vercel serves
-`public/` itself. On Vercel the store lives in the memory of one function instance, so demo state
-is lost whenever that instance is recycled.
+`docs/deck.html` is the pitch deck and `docs/strategy.pdf` the delivery strategy; the console serves
+both to signed-in staff and links to them from its header. `main.py` is the entry point Vercel uses.
+On Vercel set `AEO_ADMIN_PASSWORD` (sign-in stays off without it), `AEO_SECRET` and `DATABASE_URL`: without a database the store is
+a SQLite file in the instance's temporary folder and is lost when the instance is recycled.

@@ -1,8 +1,10 @@
-.venv/
-__pycache__/
+
 *.pyc
 .env
-.vercel
-
-.vercel
 .env*
+.env.local
+.venv/
+.vercel
+.vercel
+__pycache__/
+data/

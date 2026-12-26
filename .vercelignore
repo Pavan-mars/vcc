@@ -3,3 +3,4 @@ __pycache__
 .claude
 .env
 run.ps1
+data
