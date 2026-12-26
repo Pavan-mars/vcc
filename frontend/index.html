@@ -150,6 +150,7 @@ body.signedout header,body.signedout nav,body.signedout main,body.signedout #dra
   <button data-t="soa">Share of answer</button>
   <button data-t="ins">Competitors and sources</button>
   <button data-t="content">Content actions</button>
+  <button data-t="site">Site check and backlog</button>
   <button data-t="pipe">AI sales pipeline</button>
   <button data-t="leads">Leads and pipeline value</button>
   <button data-t="onb">Onboarding</button>
@@ -242,6 +243,9 @@ body.signedout header,body.signedout nav,body.signedout main,body.signedout #dra
       <input type="color" id="b-accent" aria-label="Report accent colour" style="width:44px;height:34px;padding:2px">
       <input type="text" id="b-footer" aria-label="Report strapline" placeholder="Strapline"><button>Save branding</button><span id="b-msg" class="muted"></span></form>
     <div id="report"></div></div>
+  <div class="card" id="kpicard"><h2>Pilot scorecard · what the pilot is judged on</h2>
+    <div class="muted" id="kpi-note"></div>
+    <div class="tw"><table class="tbl" id="kpis" style="width:100%;margin-top:8px"></table></div></div>
   <div class="card" id="auditcard"><h2>Audit trail · every agent step, approval and connector call</h2>
     <div class="tw" style="max-height:640px;overflow:auto"><table class="tbl" id="audit" style="width:100%"></table></div></div>
 </section>
@@ -252,6 +256,7 @@ body.signedout header,body.signedout nav,body.signedout main,body.signedout #dra
       <h2>Share of answer · <span id="wk"></span></h2>
       <div><span class="kpi" id="score"></span><span class="delta" id="delta"></span></div>
       <div class="muted" id="spread" style="font-size:12px;margin-top:6px"></div>
+      <div id="rigour" style="font-size:12.5px;margin-top:8px"></div>
       <svg id="spark" viewBox="0 0 260 60" width="100%" height="60" role="img" aria-label="Weekly share of answer trend"></svg>
       <div class="seg" id="views">
         <button data-v="question" class="on">By question</button>
@@ -260,6 +265,11 @@ body.signedout header,body.signedout nav,body.signedout main,body.signedout #dra
         <button data-v="engine">By AI engine</button>
       </div>
       <button class="pri" id="run" style="width:100%">Run this week's probe</button>
+    </div>
+    <div class="card" style="margin-top:16px" id="checkcard">
+      <h2>Classifier check · a person reviews a sample</h2>
+      <div class="muted" id="acc" style="font-size:12.5px"></div>
+      <div id="rev" style="margin-top:10px"></div>
     </div>
     <div class="card" style="margin-top:16px" id="tracecard">
       <h2>Monitoring agent · live trace</h2>
@@ -281,9 +291,29 @@ body.signedout header,body.signedout nav,body.signedout main,body.signedout #dra
   </div>
 </section>
 
+<section id="t-site" class="hide grid g-soa">
+  <div class="card full" id="sitecard"><div class="row"><h2 style="margin:0">Website check · can the engines reach and read the site</h2><div class="sp"></div>
+      <button id="site-add" disabled>Add selected to the backlog</button><button class="pri" id="site-run">Run the check</button></div>
+    <div class="muted" id="site-sub" style="margin-top:6px"></div>
+    <div class="tw"><table class="tbl" id="sitetbl" style="width:100%;margin-top:10px"></table></div></div>
+  <div class="card" id="taskadd"><h2>Add a task</h2>
+    <form class="form" id="taskf">
+      <label>Task<input type="text" id="tk-title" required placeholder="What has to be done"></label>
+      <label>Issue and evidence<textarea id="tk-issue" placeholder="What was found, and where"></textarea></label>
+      <label>Owner<input type="text" id="tk-owner" placeholder="A named person or team"></label>
+      <label>Due date<input type="date" id="tk-due"></label>
+      <label>Expected outcome<input type="text" id="tk-outcome" placeholder="What should change, and how it will be checked"></label>
+      <label>Kind<select id="tk-source"><option value="manual">Website or content</option><option value="outreach">Third-party source or outreach</option><option value="integration">Integration or CRM</option></select></label>
+      <button class="pri">Add task</button><div id="tk-msg" class="muted"></div>
+    </form></div>
+  <div class="card"><h3 class="t">Implementation backlog</h3>
+    <div class="muted" id="bl-sub"></div>
+    <div id="backlog" style="margin-top:10px"></div></div>
+</section>
+
 <section id="t-pipe" class="hide">
   <div class="row" style="margin-bottom:14px">
-    <h3 class="t" style="margin:0">An AI-referred buyer arrives. The agent qualifies.</h3><div class="sp"></div>
+    <h3 class="t" style="margin:0">Demo scenario: an AI-referred buyer arrives. The agent qualifies.</h3><div class="sp"></div>
     <a id="widgetlink" target="_blank" rel="noopener">Open the public chat page</a>
     <button id="play-q" class="pri">Play a qualified buyer</button>
     <button id="play-s">Play a screened-out buyer</button>
@@ -306,7 +336,7 @@ body.signedout header,body.signedout nav,body.signedout main,body.signedout #dra
 </section>
 
 <section id="t-leads" class="hide grid g-soa">
-  <div class="card full"><h2>Pipeline value · from AI-referred conversations to revenue</h2>
+  <div class="card full"><h2>Pipeline value · from buyer conversations to revenue</h2>
     <div class="tiles" id="pv-tiles"></div>
     <form class="row" id="dealf" style="margin-top:12px"><label for="d-avg" class="muted">Average deal value $</label><input type="number" id="d-avg" min="0" style="width:130px">
       <label for="d-close" class="muted">Close rate %</label><input type="number" id="d-close" min="0" max="100" step="any" style="width:90px"><button>Save assumptions</button>
@@ -345,7 +375,13 @@ body.signedout header,body.signedout nav,body.signedout main,body.signedout #dra
       <h2 style="margin-top:14px">Fit criteria</h2>
       <div class="row"><label for="minstaff">Minimum staff</label><input type="number" id="minstaff" style="width:110px" min="0">
         <button id="savecrit">Save</button></div>
-      <p id="crit" class="muted"></p></div>
+      <p id="crit" class="muted"></p>
+      <h2 style="margin-top:14px">Lead routing · which sales team gets a qualified lead</h2>
+      <form class="form" id="routef"><label>Default team<input type="text" id="rt-default"></label>
+        <label>Hours sales has to answer a qualified lead<input type="number" id="rt-sla" min="1" max="720"></label>
+        <label>Rules, one per line, first match wins<textarea id="rt-rules" rows="4" placeholder="region = Canada -> Canada sales"></textarea></label>
+        <div class="row"><button>Save routing</button><span class="muted" id="rt-msg"></span></div>
+        <p class="muted" style="margin:0">Fields: region, vertical, project_scope.</p></form></div>
     <div class="card"><h2>LangGraph agents in this build</h2>
       <b>Monitoring</b><div class="steps"><span>plan_probes</span><span>probe_engine ×6 in parallel</span><span>classify_answers</span><span>score</span><span>detect_changes</span></div>
       <b>Content</b><div class="steps"><span>diagnose_gap</span><span>draft_brief</span><span>build_schema</span><span>plan_placements</span></div>
@@ -369,7 +405,7 @@ const rows=x=>Array.isArray(x)?x:[];   // a list endpoint that failed yields no 
 const usd=n=>"$"+Math.round(n||0).toLocaleString("en-US");
 let B, client, view="question", session, lastChanges=[], selLead=null, playing=false, sending=false, tab="soa", disc=null;
 const staff=()=>B.user.role!=="client", admin=()=>B.user.role==="admin";
-const TABS=["port","q","soa","ins","content","pipe","leads","onb","rep","plat"], CLIENT_TABS=["soa","ins","content","leads","rep"];
+const TABS=["port","q","soa","ins","content","site","pipe","leads","onb","rep","plat"], CLIENT_TABS=["soa","ins","content","site","leads","rep"];
 function showLogin(msg){document.body.classList.add("signedout");$("#login").classList.remove("hide");$("#l-msg").textContent=msg||"";$("#l-user").focus()}
 const NOT_SET_UP="Sign-in is not set up on this server. An administrator must set AEO_ADMIN_PASSWORD and redeploy.";
 $("#loginf").onsubmit=async e=>{e.preventDefault();
@@ -392,7 +428,8 @@ async function boot(next){
   // A client account sees the agency's name, not the delivery team's console.
   $("#apptitle").textContent=staff()?"AEO Delivery Console":B.brand.agency; $("#appsub").textContent=staff()?"MARS delivery prototype for the VSS Adaptive AEO programme":"AI answer visibility";
   document.title=staff()?"AEO Delivery Console":B.brand.agency+" · AI answer visibility";
-  $("#tracecard").classList.toggle("hide",!staff());
+  $("#tracecard").classList.toggle("hide",!staff()); $("#checkcard").classList.toggle("hide",!staff());
+  ["#sitecard","#taskadd","#kpicard"].forEach(x=>$(x).classList.toggle("hide",!staff()));
   $('#nav button[data-t="rep"]').textContent=staff()?"Reports and audit":"Reports";
   $("#stafflinks").classList.toggle("hide",!staff()); $("#reset").classList.toggle("hide",!admin());
   $("#run").classList.toggle("hide",!staff()); $("#auditcard").classList.toggle("hide",!staff()); $("#brandf").classList.toggle("hide",!staff());
@@ -443,6 +480,7 @@ async function loadSoa(){
   $("#loop").innerHTML=d.loop.map((s,i)=>`<li class="${s.done?"done":""}"><b>${s.done?"✓":i+1}</b>${esc(s.name)}</li>`).join("");
   $("#spread").textContent=!d.measured?"No answers recorded yet. The first weekly run sets the baseline.":`${d.samples} probes · ${d.runs} runs per cell · range across runs ${Math.round(Math.min(...d.by_run))}–${Math.round(Math.max(...d.by_run))}%`+(d.unprobed?` · ${d.unprobed} question(s) not probed yet`:"");
   $("#wk").textContent="week "+d.week; $("#score").textContent=d.measured?Math.round(d.score)+"%":"–";
+  renderRigour(d); if(staff())loadCheck();
   const dl=$("#delta"); dl.textContent=!d.measured?"not measured yet":d.first_measurement?"first measurement":(d.delta>0?"+":"")+Math.round(d.delta)+" pts this week"; dl.className="delta "+(d.delta<0?"down":d.measured&&!d.first_measurement?"up":"muted");
   const t=d.trend,mn=Math.min(...t)-2,mx=Math.max(...t)+2,x=i=>6+i*(248/(t.length-1)),y=v=>54-(v-mn)/(mx-mn)*46;
   $("#spark").innerHTML=t.length<2?"":`<polyline fill="none" stroke="#4338ca" stroke-width="2.5" stroke-linejoin="round" points="${t.map((v,i)=>x(i)+","+y(v)).join(" ")}"/><circle cx="${x(t.length-1)}" cy="${y(t.at(-1))}" r="4" fill="${d.delta<0?"#b91c1c":"#4338ca"}"/>`;
@@ -533,12 +571,49 @@ async function openCell(q,e){
 }
 
 /* ---------- questions ---------- */
+const pc=v=>v==null?"–":Math.round(v)+"%", rng=r=>r?`${Math.round(r[0])}–${Math.round(r[1])}%`:"–";
+function renderRigour(d){
+  if(!d.measured){$("#rigour").innerHTML="";return}
+  const sp=d.split, m=d.metrics, h=d.holdout, ch=v=>v==null?"no earlier week to compare":(v>0?"+":"")+v+" pts on last week";
+  let L=[`<b>95% range ${rng(d.range)}</b> <span class="muted">the score would land in this range if the same probes were repeated</span>`,
+    `Non-branded questions <b>${pc(sp["non-branded"].pct)}</b> <span class="muted">(${sp["non-branded"].questions}, range ${rng(sp["non-branded"].range)})</span> · branded <b>${pc(sp.branded.pct)}</b> <span class="muted">(${sp.branded.questions}, range ${rng(sp.branded.range)})</span>`,
+    `Recommended as an option <b>${pc(m.recommendation.pct)}</b> · in the first three <b>${pc(m.top3.pct)}</b> · own site among the sources <b>${pc(m.citation.pct)}</b>`,
+    h.questions?`Held-out questions <b>${pc(h.held_out.pct)}</b> <span class="muted">(${h.questions}, ${ch(h.held_out.change)})</span> · worked-on questions <b>${pc(h.worked.pct)}</b> <span class="muted">(${ch(h.worked.change)})</span>`
+      :`<span class="muted">No questions are held out. Hold some out on the Questions tab to see what the score does without content work.</span>`];
+  const qs=d.question_set;
+  L.push(`<span class="muted">Question set version ${qs.version}${qs.before_this_run?` · ${qs.before_this_run} change(s) before this run`:""}${qs.since_this_run?` · ${qs.since_this_run} change(s) since, which take effect at the next run`:""}</span>`
+    +(staff()&&qs.log.length?` <span class="muted" title="${esc(qs.log.map(e=>`v${e.version}, week ${e.week}, ${e.by}: ${e.change}`).join("\n"))}">· hover for the change log</span>`:""));
+  if(d.reading.length)L.push(`<b>How to read this week</b><ul style="margin:4px 0 0;padding-left:18px">${d.reading.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`);
+  if(d.real_brand&&staff())L.push(`Estimated cost: next run <b>$${d.cost.planned.toFixed(2)}</b>, last run $${d.cost.last_run.toFixed(2)}${d.cost.cap!=null?`, cap $${d.cost.cap.toFixed(2)}`:", no cap set"} <span class="muted">(${esc(d.cost.note)})</span>`);
+  if(staff())L.push(`<a href="/api/export?client=${encodeURIComponent(client)}">Download this week's observations (CSV)</a>`);
+  $("#rigour").innerHTML=L.map(x=>`<div style="margin-top:4px">${x}</div>`).join("");
+}
+async function loadCheck(){
+  const [a,q]=await Promise.all([api("/api/accuracy?client="+client),api("/api/review/queue?client="+client)]);
+  if(a.detail||q.detail){$("#acc").textContent=a.detail||q.detail;$("#rev").innerHTML="";return}
+  $("#acc").innerHTML=a.reviewed?`${a.reviewed} answer${a.reviewed===1?"":"s"} checked · agreement <b>${pc(a.agreement)}</b> (range ${rng(a.agreement_range)}) · precision <b>${pc(a.precision)}</b> · recall <b>${pc(a.recall)}</b>`
+    +(a.factual.checked?` · facts correct <b>${pc(a.factual.accurate)}</b> of ${a.factual.checked}`:"")+(a.framing.positive+a.framing.neutral+a.framing.negative?` · framing: ${a.framing.positive} positive, ${a.framing.neutral} neutral, ${a.framing.negative} negative`:"")
+    +`<br><span title="${esc(a.note)}">A reviewer's verdict is recorded beside the classifier's and does not change the score.</span>`
+    :"No answers checked yet. Checking a sample shows how often the classifier is right.";
+  const it=q.items[0];
+  if(!it){$("#rev").innerHTML=`<span class="muted">Nothing left to check this week.</span>`;return}
+  $("#rev").innerHTML=`<div class="muted">${esc(it.engine_name)} · ${esc(it.market)} · run ${it.run+1} · ${q.items.length>=12?"12 or more":q.items.length} waiting</div>
+    <div style="font-weight:600;margin:4px 0">${esc(it.question)}</div><pre style="max-height:170px;overflow:auto;white-space:pre-wrap;margin:0">${esc(it.text)}</pre>
+    <div class="muted" style="margin:6px 0">Sources: ${esc(it.citations.join(", ")||"none")} · classifier says <b>${esc(it.machine)}</b>${it.doubtful?" · less certain":""}</div>
+    <div class="row"><label class="muted" for="rv-acc">Facts about the brand</label><select id="rv-acc"><option value="">not checked</option><option value="1">correct</option><option value="0">wrong</option></select>
+      <label class="muted" for="rv-fr">Framing</label><select id="rv-fr"><option value="">not judged</option><option>positive</option><option>neutral</option><option>negative</option></select></div>
+    <div class="row" style="margin-top:8px"><span class="muted">Your verdict:</span>${["named","cited","absent"].map(v=>`<button data-v="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join("")}</div>`;
+  $$("#rev button").forEach(b=>b.onclick=async()=>{const acc=$("#rv-acc").value;
+    const r=await api("/api/review",{client,q:it.q,engine:it.engine,market:it.market,run:it.run,verdict:b.dataset.v,accurate:acc===""?null:acc==="1",framing:$("#rv-fr").value||null});
+    if(r.detail){$("#acc").textContent=r.detail;return} loadCheck()});
+}
 async function loadQuestions(){
   const Q=rows(await api("/api/questions?client="+client));
   $("#q-sub").textContent=`${Q.length} priority questions for ${C().name}, each probed on ${C().live_only?"the live engines":B.engines.length+" engines"} in ${B.markets.length} markets.`;
   disc=await api("/api/discover?client="+client); renderDiscovery();
-  $("#qtable").innerHTML=`<tr><th>Question</th><th>Persona</th><th>Stage</th><th></th></tr>`+Q.map(q=>`<tr><td>${esc(q.text)}${q.probed?"":' <span class="badge b-sim">not probed yet</span>'}</td><td>${esc(q.persona)}</td><td>${esc(q.stage)}</td><td><button data-id="${esc(q.id)}" aria-label="Remove question: ${esc(q.short)}">Remove</button></td></tr>`).join("");
-  $$("#qtable button").forEach(b=>b.onclick=async()=>{const r=await api("/api/questions/delete",{client,id:b.dataset.id});$("#q-msg").textContent=r.detail||"";await boot()});
+  $("#qtable").innerHTML=`<tr><th>Question</th><th>Persona</th><th>Stage</th><th></th></tr>`+Q.map(q=>`<tr><td>${esc(q.text)}${q.probed?"":' <span class="badge b-sim">not probed yet</span>'}${q.kind==="branded"?' <span class="badge b-live" title="Names the brand: scored separately from non-branded questions">branded</span>':""}${q.holdout?' <span class="badge b-sim" title="Probed every week, but no content is written for it">held out</span>':""}</td><td>${esc(q.persona)}</td><td>${esc(q.stage)}</td><td style="white-space:nowrap"><button data-hold="${esc(q.id)}" data-on="${q.holdout?1:0}" aria-label="${q.holdout?"Stop holding out":"Hold out"}: ${esc(q.short)}">${q.holdout?"Stop holding out":"Hold out"}</button> <button data-id="${esc(q.id)}" aria-label="Remove question: ${esc(q.short)}">Remove</button></td></tr>`).join("");
+  $$("#qtable button[data-id]").forEach(b=>b.onclick=async()=>{const r=await api("/api/questions/delete",{client,id:b.dataset.id});$("#q-msg").textContent=r.detail||"";await boot()});
+  $$("#qtable button[data-hold]").forEach(b=>b.onclick=async()=>{const r=await api("/api/questions/holdout",{client,id:b.dataset.hold,holdout:b.dataset.on!=="1"});$("#q-msg").textContent=r.detail||"";loadQuestions()});
 }
 $("#qform").onsubmit=async e=>{e.preventDefault();
   const r=await api("/api/questions",{client,text:$("#q-text").value,persona:$("#q-persona").value,stage:$("#q-stage").value});
@@ -594,6 +669,7 @@ async function loadReport(){
   const [r,a0]=await Promise.all([api("/api/report?client="+client),staff()?api("/api/audit?client="+client):[]]), a=rows(a0);
   if(r.detail){$("#report").innerHTML=`<div class="alert">${esc(r.detail)}</div>`;return}
   $("#replink").href="/report?client="+encodeURIComponent(client);
+  if(staff())loadKpis();
   $("#b-agency").value=B.brand.agency; $("#b-accent").value=B.brand.accent; $("#b-footer").value=B.brand.footer||"";
   const bars=L=>L.map(x=>x.pct==null?`<tr><td>${esc(x.name)}</td><td style="width:55%"></td><td class="muted">not measured</td></tr>`:`<tr><td>${esc(x.name)}</td><td style="width:55%"><div class="bar"><i style="width:${x.pct}%"></i></div></td><td>${x.pct}%</td></tr>`).join("");
   $("#report").innerHTML=`<h3 class="t">${esc(r.client)} · week ${r.week}</h3>
@@ -655,13 +731,69 @@ async function play(kind){ if(playing)return; playing=true; newBuyer();
   playing=false; }
 $("#play-q").onclick=()=>play("q"); $("#play-s").onclick=()=>play("s");
 
+/* ---------- website check and backlog ---------- */
+const STAT={pass:["b-live","Passed"],warn:["b-sim","Warning"],fail:["b-bad","Fault"],info:["","For information"]};
+async function loadSite(){
+  loadBacklog(); if(!staff())return;
+  const d=await api("/api/sitecheck?client="+client); renderSite(d);
+}
+function renderSite(d){
+  if(d.detail){$("#site-sub").textContent=d.detail;return}
+  if(!d.checks){$("#site-sub").textContent=`Not run yet for ${C().name}. The check reads robots.txt, the sitemap and a sample of pages; it proposes fixes and changes nothing.`;$("#sitetbl").innerHTML="";$("#site-add").disabled=true;return}
+  const s=d.summary;
+  $("#site-sub").innerHTML=`${d.mode==="live"?"":'<span class="badge b-sim">Example, not a real site</span> '}${esc(d.domain)} · ${s.fail} fault(s), ${s.warn} warning(s), ${s.pass} passed · checked ${new Date(d.at*1000).toLocaleString()} · ${esc(d.note)}`;
+  $("#sitetbl").innerHTML=`<tr><th></th><th>Area</th><th>Check</th><th>Result</th><th>What was found</th><th>Proposed fix</th></tr>`+d.checks.map(f=>{const act=f.status==="fail"||f.status==="warn";
+    return `<tr><td>${act?`<input type="checkbox" data-id="${esc(f.id)}" aria-label="Select: ${esc(f.title)}">`:""}</td><td>${esc(f.area)}</td><td><b>${esc(f.title)}</b><br><span class="muted">${esc(f.pillar)}</span></td><td><span class="badge ${STAT[f.status][0]}">${STAT[f.status][1]}</span></td><td>${esc(f.detail)}${f.evidence?`<br><span class="muted">${esc(f.evidence)}</span>`:""}</td><td>${esc(f.fix)}</td></tr>`}).join("");
+  const picked=()=>$$("#sitetbl input:checked").map(x=>x.dataset.id);
+  $$("#sitetbl input").forEach(x=>x.onchange=()=>$("#site-add").disabled=!picked().length); $("#site-add").disabled=true;
+  $("#site-add").onclick=async()=>{const r=await api("/api/backlog/from-check",{client,ids:picked()});
+    $("#site-sub").textContent=r.detail||`${r.added} task(s) added to the backlog. Tasks that were already open were not added again.`; loadBacklog(); $$("#sitetbl input").forEach(x=>x.checked=false); $("#site-add").disabled=true};
+}
+$("#site-run").onclick=async()=>{const b=$("#site-run");b.disabled=true;b.textContent="Checking…";
+  try{renderSite(await api("/api/sitecheck",{client}))}finally{b.disabled=false;b.textContent="Run the check"}};
+const SRC={"website check":"Website check",manual:"Website or content",outreach:"Third-party source",integration:"Integration or CRM"};
+async function loadBacklog(){
+  const d=await api("/api/backlog?client="+client);
+  if(d.detail){$("#bl-sub").textContent=d.detail;$("#backlog").innerHTML="";return}
+  const s=d.summary;
+  $("#bl-sub").textContent=d.items.length?`${s.open} open · ${s.in_progress} in progress · ${s.done} done${s.overdue?` · ${s.overdue} overdue`:""}${s.unowned?` · ${s.unowned} without an owner`:""}${s.on_time!=null?` · ${Math.round(s.on_time)}% of dated tasks finished on time`:""}`:"No tasks yet. Add one, or run the website check and add its findings.";
+  $("#backlog").innerHTML=d.items.map(t=>`<div class="lead" style="cursor:default;display:block" data-id="${esc(t.id)}">
+    <div class="row"><b>${esc(t.title)}</b><span class="badge ${t.status==="done"?"b-live":t.overdue?"b-bad":t.status==="dropped"?"":"b-sim"}">${t.overdue?"overdue":esc(t.status)}</span><span class="muted">${esc(SRC[t.source]||t.source)}${t.pillar?" · "+esc(t.pillar):""}</span></div>
+    ${t.issue?`<div class="muted" style="margin-top:4px">${esc(t.issue)}${t.evidence?" · "+esc(t.evidence):""}</div>`:""}
+    ${t.action?`<div style="margin-top:4px">${esc(t.action)}</div>`:""}
+    <div class="muted" style="margin-top:4px">Owner: <b>${esc(t.owner||"not set")}</b> · due <b>${esc(t.due||"not set")}</b>${t.outcome?" · expected: "+esc(t.outcome):""}</div>
+    ${staff()?`<div class="row" style="margin-top:8px"><input type="text" data-f="owner" value="${esc(t.owner)}" placeholder="Owner" aria-label="Owner" style="width:150px"><input type="date" data-f="due" value="${esc(t.due)}" aria-label="Due date">
+      <select data-f="status" aria-label="Status">${d.statuses.map(x=>`<option ${x===t.status?"selected":""}>${x}</option>`).join("")}</select><button>Save</button><span class="muted" data-f="msg"></span></div>`:""}</div>`).join("");
+  $$("#backlog .lead button").forEach(b=>b.onclick=async()=>{const box=b.closest(".lead"), f=k=>box.querySelector(`[data-f="${k}"]`);
+    const r=await api("/api/backlog/update",{client,id:box.dataset.id,owner:f("owner").value,due:f("due").value,status:f("status").value});
+    if(r.detail){f("msg").textContent=r.detail;return} loadBacklog()});
+}
+$("#taskf").onsubmit=async e=>{e.preventDefault();
+  const r=await api("/api/backlog",{client,title:$("#tk-title").value,issue:$("#tk-issue").value,owner:$("#tk-owner").value,due:$("#tk-due").value,outcome:$("#tk-outcome").value,source:$("#tk-source").value});
+  if(r.detail){$("#tk-msg").textContent=r.detail;return} e.target.reset();$("#tk-msg").textContent="Task added.";loadBacklog()};
+async function loadKpis(){
+  const d=await api("/api/kpis?client="+client); if(d.detail){$("#kpi-note").textContent=d.detail;return}
+  const fmt=r=>r.value==null?"–":r.unit==="%"?r.value+"%":r.unit==="usd"?"$"+r.value:r.unit==="pts"?(r.value>0?"+":"")+r.value+" pts":r.value;
+  let last=""; $("#kpi-note").textContent=`Week ${d.week}. ${d.note}`;
+  $("#kpis").innerHTML=`<tr><th>Area</th><th>Measure</th><th>Value</th><th>Based on</th><th>Note</th></tr>`+d.rows.map(r=>{const g=r.group===last?"":r.group;last=r.group;
+    return `<tr><td><b>${esc(g)}</b></td><td>${esc(r.name)}</td><td><b>${esc(fmt(r))}</b></td><td class="muted">${r.n==null?"":r.n}</td><td class="muted">${esc(r.note)}</td></tr>`}).join("");
+}
+
 /* ---------- leads ---------- */
+const BASIS={observed:"Seen: the visit came from an AI engine","self-reported":"Reported by the buyer in the chat",demo:"Demo scenario chosen in the console, not a real visit",none:"No sign of an AI engine in the visit"};
+const VISIT={referrer:"came from",utm_source:"source tag",utm_medium:"medium",utm_campaign:"campaign",landing:"landing page"};
+const SALES={accepted:"Accepted by sales",rejected:"Rejected by sales",meeting:"Meeting booked",opportunity:"Opportunity created",won:"Closed won",lost:"Closed lost"};
 async function loadPipeline(){
   const p=await api("/api/pipeline?client="+client);
-  $("#pv-tiles").innerHTML=[[p.conversations,"buyer conversations"],[p.qualified,"qualified and sent to sales"],[p.screened_out,"screened out"],[p.qualified_rate+"%","of decided buyers qualified"],[usd(p.pipeline_value),"pipeline value"],[usd(p.expected_revenue),`expected revenue at ${+(p.close_rate*100).toFixed(2)}% close rate`]]
+  if(p.detail)return;   // a tab opened before the client list has loaded
+  $("#pv-tiles").innerHTML=[[p.conversations,"buyer conversations"],[p.qualified,"qualified and sent to sales"],[p.screened_out,"screened out"],[p.qualified_rate+"%","of decided buyers qualified"],[usd(p.pipeline_value),"pipeline value"],[usd(p.expected_revenue),`expected revenue at ${+(p.close_rate*100).toFixed(2)}% close rate`],
+    [p.qualified?p.ai_attributed_rate+"%":"–","of qualified leads with an AI referral seen or reported"],[p.sales.answered?p.sales.acceptance_rate+"%":"–",`accepted by sales (${p.sales.answered} answered)`],[p.sales.won?usd(p.sales.won_value):"–",`closed won (${p.sales.won})`]]
     .map(([v,l])=>`<div class="tile"><b>${v}</b><span>${l}</span></div>`).join("");
   $("#d-avg").value=p.avg_value; $("#d-close").value=+(p.close_rate*100).toFixed(2);
-  $("#pv-note").textContent=p.by_engine.length?"Qualified leads by referring engine: "+p.by_engine.map(x=>`${x.engine} ${x.leads}`).join(", ")+".":"";
+  const at=p.attribution;
+  $("#pv-note").textContent=p.qualified?`Where qualified leads came from: ${at.observed} seen arriving from an AI engine, ${at["self-reported"]} said so themselves, ${at.none} with no sign of an AI engine, ${at.demo} from the console demo.`
+    +(p.sla.overdue?` ${p.sla.overdue} lead(s) have had no answer from sales within ${p.sla.hours} hours.`:"")
+    +(p.sales.rejected_reasons.length?" Sales rejection reasons: "+p.sales.rejected_reasons.join("; ")+".":""):"";
 }
 $("#dealf").onsubmit=async e=>{e.preventDefault();
   const r=await api("/api/settings",{client,deal:{avg_value:$("#d-avg").value,close_rate:$("#d-close").value}});
@@ -672,15 +804,24 @@ async function loadLeads(){
   if(got.detail){$("#leadlist").textContent=got.detail;return}
   if(!L.length){$("#leadlist").innerHTML="No leads yet. Run a buyer through the pipeline tab.";$("#leadcard").innerHTML=`<h3 class="t">Qualified. Routed. Ready for the sales team.</h3><p class="muted">Select a lead to see the record and how it maps to each CRM.</p>`;return}
   if(!L.some(l=>l.id===selLead)) selLead=L[0].id;
-  $("#leadlist").innerHTML=L.map(l=>`<button class="lead ${l.id===selLead?"on":""}" data-id="${esc(l.id)}"><b>${esc(l.lead.company||l.lead.vertical||"Unknown company")}</b> <span class="badge ${l.outcome==="qualified"?"b-live":"b-bad"}">${l.outcome==="qualified"?"AI-qualified":"Screened out"}</span><br><span class="muted">${esc(l.lead.problem||"")} · ${esc(l.at)}</span></button>`).join("");
+  $("#leadlist").innerHTML=L.map(l=>`<button class="lead ${l.id===selLead?"on":""}" data-id="${esc(l.id)}"><b>${esc(l.lead.company||l.lead.vertical||"Unknown company")}</b> <span class="badge ${l.outcome==="qualified"?"b-live":"b-bad"}">${l.outcome==="qualified"?"AI-qualified":"Screened out"}</span>${l.lead.priority?` <span class="muted">priority ${l.lead.priority.score}</span>`:""}${l.overdue?' <span class="badge b-bad">no answer from sales</span>':""}<br><span class="muted">${esc(l.lead.problem||"")} · ${esc(l.at)}</span></button>`).join("");
   $$("#leadlist .lead").forEach(b=>b.onclick=()=>{selLead=b.dataset.id;loadLeads()});
   const l=L.find(x=>x.id===selLead), d=l.lead, fit=Object.entries(d.fit||{}).map(([k,v])=>(v?"✓ ":"✕ ")+k).join("   ");
   let h=`<div class="row"><h3 class="t">${esc(d.company||"New lead")}</h3><span class="badge ${l.outcome==="qualified"?"b-live":"b-bad"}">${l.outcome==="qualified"?"AI-qualified":"Screened out · not sent to CRM"}</span></div>
-   <dl style="margin-top:10px"><dt>Source</dt><dd>${esc(d.source)} · ${esc(d.engine)}</dd><dt>Question asked</dt><dd>“${esc(d.question_asked)}”</dd>
+   <dl style="margin-top:10px"><dt>Source</dt><dd>${esc(d.source)}${d.engine?" · "+esc(d.engine):""}<br><span class="muted">${esc(BASIS[(d.attribution||{}).basis]||BASIS.none)}${(d.attribution||{}).evidence&&d.attribution.basis!=="demo"?": "+esc(d.attribution.evidence):""}</span></dd>
+   ${d.question_asked?`<dt>Question asked</dt><dd>“${esc(d.question_asked)}”</dd>`:""}
    <dt>Persona</dt><dd>${esc(d.persona)}</dd><dt>Contact</dt><dd>${esc(d.name||"n/a")} ${d.email?"· "+esc(d.email):""}</dd>
    <dt>Project</dt><dd>${esc(d.problem||"")}${d.timeline?" · live by "+esc(d.timeline):""}</dd>
-   <dt>Company</dt><dd>${d.company_size??"?"} staff · ${esc(d.vertical||"?")}</dd><dt>Fit</dt><dd>${esc(fit)}</dd>
-   <dt>Question trail</dt><dd><div class="steps" style="margin:0">${d.trail.map(t=>`<span>${t}</span>`).join("")}</div></dd></dl>`;
+   <dt>Company</dt><dd>${d.company_size??"?"} staff · ${esc(d.vertical||"?")}${d.region?" · "+esc(d.region):""}</dd><dt>Fit</dt><dd>${esc(fit)||"not scored"}${(d.rationale||[]).map(r=>`<br><span class="muted">${esc(r.criterion)}: ${esc(r.value)} · required ${esc(r.required)} · ${r.passed?"passed":"failed"}</span>`).join("")}</dd>
+   ${(d.disqualifiers||[]).length?`<dt>Disqualified</dt><dd class="down">${d.disqualifiers.map(esc).join("<br>")}</dd>`:""}
+   ${d.assigned_team?`<dt>Assigned team</dt><dd><b>${esc(d.assigned_team)}</b> <span class="muted">· ${esc(d.routing_reason||"")}</span>${l.overdue?' <span class="badge b-bad">past the agreed response time</span>':""}</dd>`:""}
+   ${d.priority?`<dt>Priority</dt><dd><b>${d.priority.score}</b> of 100 <span class="muted">· orders the inbox, does not qualify the lead</span>${d.priority.parts.map(p=>`<br><span class="muted">${esc(p.name)}: ${p.earned} of ${p.weight} · ${esc(p.why)}</span>`).join("")}<br><span class="muted">${esc(d.priority.note)}</span></dd>`:""}
+   ${d.visit&&Object.keys(d.visit).length?`<dt>Visit details</dt><dd class="muted">${Object.entries(d.visit).map(([k,v])=>`${esc(VISIT[k]||k)}: ${esc(v)}`).join(" · ")}</dd>`:""}
+   <dt>What is known of the visit</dt><dd><div class="steps" style="margin:0">${(d.trail||[]).map(t=>`<span>${esc(t)}</span>`).join("")}</div></dd></dl>`;
+  if(l.outcome==="qualified"){const sl=l.sales||{};
+    h+=`<h2 style="margin-top:18px">What sales did with it</h2><div class="muted">${sl.status?esc(SALES[sl.status])+(sl.value!=null?" · $"+Number(sl.value).toLocaleString():"")+(sl.reason?" · "+esc(sl.reason):"")+` · ${(sl.history||[]).length} update(s)`:"No answer from sales yet."}</div>`
+      +(staff()?`<form class="row" id="salesf" style="margin-top:8px"><select id="s-status" aria-label="Sales outcome">${Object.entries(SALES).map(([k,v])=>`<option value="${k}" ${k===sl.status?"selected":""}>${v}</option>`).join("")}</select>
+        <input type="text" id="s-reason" placeholder="Reason (for a rejection or loss)" aria-label="Reason"><input type="number" id="s-value" min="0" placeholder="Deal value $" aria-label="Deal value" style="width:130px"><button>Record</button><span class="muted" id="s-msg"></span></form>`:"")}
   if(l.outcome==="qualified"&&staff()){
     const pv=await api("/api/crm/preview",{lead:d}); const cur=C().crm;
     h+=`<h2 style="margin-top:18px">The same lead, mapped to each CRM</h2><div class="tabs" id="crmtabs">${Object.entries(pv).map(([id,v])=>`<button data-id="${id}" class="${id===cur?"on":""}">${esc(v.name)}${id===cur?" · selected":""}</button>`).join("")}</div><div id="crmpv"></div>
@@ -689,6 +830,9 @@ async function loadLeads(){
     const show=id=>{$$("#crmtabs button").forEach(b=>b.classList.toggle("on",b.dataset.id===id));$("#crmpv").innerHTML=`<pre>${esc(pv[id].endpoint)}\n\n${esc(JSON.stringify(pv[id].payload,null,2))}</pre>`};
     $$("#crmtabs button").forEach(b=>b.onclick=()=>show(b.dataset.id)); show(cur);
   } else $("#leadcard").innerHTML=h;
+  if($("#salesf"))$("#salesf").onsubmit=async e=>{e.preventDefault();
+    const r=await api("/api/leads/feedback",{client,id:l.id,status:$("#s-status").value,reason:$("#s-reason").value,value:$("#s-value").value});
+    if(r.detail){$("#s-msg").textContent=r.detail;return} loadLeads()};
 }
 
 /* ---------- platform ---------- */
@@ -709,7 +853,14 @@ function renderPlatform(){
   $("#u-client").innerHTML=B.clients.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
   if(admin())loadUsers();
   const cr=C().criteria; $("#minstaff").value=cr.min_staff; $("#crit").textContent=`Verticals: ${cr.verticals.join(", ")||"any"}. Scopes: ${cr.scopes.join(", ")||"any"}.`;
+  const rt=C().routing||{default:"Sales team",rules:[]}; $("#rt-default").value=rt.default; $("#rt-sla").value=rt.sla_hours||24; $("#rt-rules").value=rt.rules.map(r=>`${r.field} = ${r.value} -> ${r.team}`).join("\n");
 }
+$("#routef").onsubmit=async e=>{e.preventDefault();
+  const rules=[]; for(const line of $("#rt-rules").value.split("\n").map(x=>x.trim()).filter(Boolean)){
+    const m=line.match(/^([a-z_]+)\s*=\s*(.+?)\s*->\s*(.+)$/i); if(!m){$("#rt-msg").textContent=`Cannot read "${line}". Write it as: region = Canada -> Canada sales`;return}
+    rules.push({field:m[1].toLowerCase(),value:m[2],team:m[3]})}
+  const routing={default:$("#rt-default").value.trim()||"Sales team",rules,sla_hours:+$("#rt-sla").value||24}, r=await api("/api/settings",{client,routing});
+  if(r.detail){$("#rt-msg").textContent=r.detail;return} C().routing=routing; $("#rt-msg").textContent="Routing saved."};
 async function loadUsers(){
   const U=rows(await api("/api/users"));
   $("#users").innerHTML=`<tr><th>User</th><th>Name</th><th>Role</th><th>Client</th><th></th></tr>`+U.map(u=>`<tr><td><b>${esc(u.username)}</b></td><td>${esc(u.name)}</td><td>${esc(u.role)}</td><td>${esc(B.clients.find(c=>c.id===u.client)?.name||u.client||"all")}</td><td>${u.username===B.user.username?"":`<button data-u="${esc(u.username)}">Remove</button>`}</td></tr>`).join("");
@@ -723,7 +874,7 @@ $("#crm").onchange=async e=>{C().crm=e.target.value;await api("/api/settings",{c
 $("#savecrit").onclick=async()=>{const v=+$("#minstaff").value;C().criteria.min_staff=v;await api("/api/settings",{client,criteria:{min_staff:v}});renderFit({})};
 
 /* ---------- shell ---------- */
-function refreshTab(){({port:loadPortfolio,q:loadQuestions,ins:loadInsights,content:loadBriefs,leads:loadLeads,rep:loadReport}[tab]||(()=>{}))()}
+function refreshTab(){({port:loadPortfolio,q:loadQuestions,ins:loadInsights,content:loadBriefs,site:loadSite,leads:loadLeads,rep:loadReport}[tab]||(()=>{}))()}
 function goTab(t){tab=t;$$("#nav button").forEach(x=>x.classList.toggle("on",x.dataset.t===t));
   TABS.forEach(x=>$("#t-"+x).classList.toggle("hide",x!==tab)); refreshTab()}
 $("#nav").onclick=e=>{const b=e.target.closest("button");if(b)goTab(b.dataset.t)};

@@ -112,6 +112,9 @@ CLIENTS = {
                      "scopes": ["line retrofit", "new line", "controls upgrade"]},
         "agent_opening": "Hi, thanks for stopping by. What are you trying to fix?",
         "crm": "salesforce",
+        "routing": {"default": "Inside sales", "rules": [
+            {"field": "region", "value": "Canada", "team": "Canada sales"},
+            {"field": "project_scope", "value": "new line", "team": "Major projects"}]},
         "deal": {"avg_value": 250000, "close_rate": 0.2},
     },
     "mars": {

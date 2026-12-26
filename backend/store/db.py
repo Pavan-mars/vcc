@@ -13,7 +13,8 @@ PER_CLIENT = {"week": lambda c: BASELINE_WEEK, "crm": lambda c: c["crm"], "leads
               "scores": lambda c: {},   # week -> share of answer, frozen once the week has passed
               "qseq": lambda c: max([int(q["id"][1:]) for q in c["questions"]] or [0]),
               "discovery": lambda c: None,   # the latest question-discovery result
-              "missed": lambda c: None}      # live calls of the latest run that returned no answer
+              "missed": lambda c: None,      # live calls of the latest run that returned no answer
+              "reviews": lambda c: [], "backlog": lambda c: [], "sitecheck": lambda c: None}       # a person's verdict on an answer, beside the classifier's
 
 
 def ensure_client(cid):

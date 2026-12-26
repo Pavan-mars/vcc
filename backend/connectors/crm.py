@@ -14,9 +14,24 @@ from ..store import persist
 
 def _summary(lead):
     fit = ", ".join(k for k, v in lead.get("fit", {}).items() if v)
-    return (f"AI search referral. Asked: {lead.get('question_asked', '')} | "
+    seen = lead.get("attribution") or {}
+    basis = {"observed": "observed", "self-reported": "reported by the buyer", "demo": "demo scenario, not a real visit"}
+    how = f" ({basis[seen['basis']]}: {seen.get('evidence', '')})" if seen.get("basis") in basis else ""
+    visit = lead.get("visit") or {}
+    extra = "".join(f" | {label}: {visit[k]}" for k, label in (("utm_campaign", "Campaign"), ("landing", "Landing page")) if visit.get(k))
+    return (f"Source: {lead.get('source') or 'Website chat'}{how}{extra} | Asked: {lead.get('question_asked', '')} | "
             f"Problem: {lead.get('problem', '')} | Timeline: {lead.get('timeline', '')} | "
-            f"Fit passed: {fit} | Trail: {' > '.join(lead.get('trail', []))}")
+            f"Fit passed: {fit} | Assigned team: {lead.get('assigned_team', '')} | "
+            f"Trail: {' > '.join(lead.get('trail', []))}")
+
+
+def lead_source(lead):
+    """The CRM's lead source. A lead is called an AI search referral only when the visit showed it
+    or the buyer said so; anything else is a website chat."""
+    basis = (lead.get("attribution") or {}).get("basis")
+    if basis in ("observed", "self-reported"):
+        return "AI Search Referral"
+    return "AI Search Referral (demo)" if basis == "demo" else "Website Chat"
 
 
 def _split(name):
@@ -48,11 +63,12 @@ def build_payload(crm_id, lead, custom=None):
     if crm_id == "salesforce":
         out = {"FirstName": first, "LastName": last, "Company": company, "Email": lead.get("email"),
                "NumberOfEmployees": staff, "Industry": (lead.get("vertical") or "").title(),
-               "LeadSource": "AI Search Referral", "Status": "Open - Not Contacted", "Rating": "Hot",
+               "LeadSource": lead_source(lead), "Status": "Open - Not Contacted", "Rating": "Hot",
                "Description": desc}
         if custom:
             out.update({"AEO_Question__c": lead.get("question_asked"), "AEO_Engine__c": lead.get("engine"),
-                        "AEO_Persona__c": lead.get("persona")})
+                        "AEO_Persona__c": lead.get("persona"), "AEO_Team__c": lead.get("assigned_team"),
+                        "AEO_Attribution__c": (lead.get("attribution") or {}).get("basis")})
         return out
     if crm_id == "dynamics":
         return {"subject": f"AI-qualified: {lead.get('project_scope') or 'enquiry'} ({company})",
@@ -62,7 +78,8 @@ def build_payload(crm_id, lead, custom=None):
     if crm_id == "oracle":
         return {"Name": f"AI-qualified: {company}", "PrimaryContactFirstName": first,
                 "PrimaryContactLastName": last, "PrimaryContactEmailAddress": lead.get("email"),
-                "CustomerPartyName": company, "ChannelType": "AI_SEARCH", "Rank": "HOT",
+                "CustomerPartyName": company, "Rank": "HOT",
+                "ChannelType": "AI_SEARCH" if lead_source(lead).startswith("AI") else "WEB",
                 "Description": desc}
     if crm_id == "hubspot":
         props = {"firstname": first, "lastname": last, "email": lead.get("email"), "company": company,
@@ -74,7 +91,7 @@ def build_payload(crm_id, lead, custom=None):
     if crm_id == "zoho":
         return {"data": [{"First_Name": first, "Last_Name": last, "Company": company,
                           "Email": lead.get("email"), "No_of_Employees": staff,
-                          "Industry": lead.get("vertical"), "Lead_Source": "AI Search Referral",
+                          "Industry": lead.get("vertical"), "Lead_Source": lead_source(lead),
                           "Description": desc}]}
     raise ValueError(f"Unknown CRM {crm_id}")
 

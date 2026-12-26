@@ -21,7 +21,8 @@ _local = {"version": -1}
 USERS = {}             # username -> record; owned by the sign-in module, stored here
 SECRETS = {}           # server-side secrets such as the session signing key
 
-PER_CLIENT_KEYS = ("week", "crm", "leads", "shipped", "briefs", "changes", "scores", "qseq", "discovery", "missed")
+PER_CLIENT_KEYS = ("week", "crm", "leads", "shipped", "briefs", "changes", "scores", "qseq", "discovery", "missed",
+                   "reviews", "backlog", "sitecheck")
 AUDIT_KEEP = audit.KEEP
 
 

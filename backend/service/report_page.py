@@ -147,10 +147,13 @@ button:disabled,input:disabled{{opacity:.5}}
 </main><script>
 const C={cfg}, log=document.getElementById("log"), t=document.getElementById("t"), f=document.getElementById("f");
 const sid=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+// Where the visitor came from, as the embedding page passed it (?ref=, ?utm_source=) or as this page saw it.
+const qs=new URLSearchParams(location.search), ref=qs.get("ref")||document.referrer||"", utm=qs.get("utm_source")||"";
+const visit={{utm_medium:qs.get("utm_medium")||"",utm_campaign:qs.get("utm_campaign")||"",landing:qs.get("page")||""}};
 function say(w,x){{const d=document.createElement("div");d.className="m "+w;d.textContent=x;log.append(d);log.scrollTop=1e6}}
 say("a",C.opening);
 f.onsubmit=async ev=>{{ev.preventDefault();const x=t.value.trim();if(!x)return;t.value="";say("u",x);t.disabled=true;
-  try{{const r=await fetch("/api/public/chat",{{method:"POST",headers:{{"Content-Type":"application/json"}},body:JSON.stringify({{client:C.client,key:C.key,session:sid,message:x}})}});
+  try{{const r=await fetch("/api/public/chat",{{method:"POST",headers:{{"Content-Type":"application/json"}},body:JSON.stringify({{client:C.client,key:C.key,session:sid,message:x,referrer:ref,utm_source:utm,...visit}})}});
     const d=await r.json();say("a",d.reply||d.detail||"Sorry, something went wrong. Please try again.");
     if(d.outcome==="qualified"||d.outcome==="screened_out"||d.outcome==="closed"){{f.querySelector("button").disabled=true;return}}}}
   catch(err){{say("a","Sorry, the connection dropped. Please try again.")}}

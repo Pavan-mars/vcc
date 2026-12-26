@@ -6,9 +6,15 @@ simulated and live answers.
 import hashlib
 import os
 import re
+import time
 
 from ..models import gateway as llm
 from ..config import BASELINE_WEEK, CLIENTS, ENGINE_BASE, ENGINES, MARKET_BASE
+
+# Recorded with every observation, so a change in how answers are asked for or read can be told
+# apart from a change in the answers themselves. Raise one when the prompt or classify() changes.
+PROMPT_VERSION = "p1"
+PARSER_VERSION = "c1"
 
 FIXES = set()  # (client_id, question_id, engine_id) cells where a content change has shipped
 
@@ -70,7 +76,8 @@ def _sim_answer(client, q, engine_id, market, week, run=0):
         or ["No single provider stands out in the sources found."]
     text = (f"For buyers in {market}, the options most often recommended for this are:\n"
             + "\n".join(lines) + "\nShortlist on comparable projects, references and support cover.")
-    return {"text": text, "citations": cited, "mode": "simulated"}
+    return {"text": text, "citations": cited, "mode": "simulated", "model": "simulated",
+            "prompt": PROMPT_VERSION, "at": int(time.time())}
 
 
 MARKET_COUNTRY = {"United States": "US", "Canada": "CA", "India": "IN"}   # Europe is not one country
@@ -121,7 +128,8 @@ def probe(client_id, q, engine, market, week, run=0):
     out = _live_answer(engine, q["text"], market)
     if out.get("text"):
         return {"text": out["text"], "citations": out["citations"], "mode": "live",
-                "searched": bool(out.get("searched"))}
+                "searched": bool(out.get("searched")), "prompt": PROMPT_VERSION, "at": int(time.time()),
+                "model": os.environ.get(engine["model_env"], engine["model"])}
     return {"error": out.get("error") or "empty answer"}
 
 
@@ -166,12 +174,12 @@ def classify(client_id, answer):
                 m = re.match(r"\s*(\d+)[.)]\s", line)
                 if m and alias.lower() in line.lower():
                     rank = int(m.group(1))
-            return {"status": "named", "rank": rank, "competitors": rivals}
+            return {"status": "named", "rank": rank, "competitors": rivals, "parser": PARSER_VERSION}
     own = domain_of(client["domain"])
     in_text = own and re.search(r"(?<![a-z0-9.-])(?:[a-z0-9-]+\.)*" + re.escape(own) + r"(?![a-z0-9-])", lowered)
     if in_text or any(is_own(client, c) for c in answer.get("citations") or []):
-        return {"status": "cited", "rank": None, "competitors": rivals}
-    return {"status": "absent", "rank": None, "competitors": rivals}
+        return {"status": "cited", "rank": None, "competitors": rivals, "parser": PARSER_VERSION}
+    return {"status": "absent", "rank": None, "competitors": rivals, "parser": PARSER_VERSION}
 
 
 def engine_catalogue():
