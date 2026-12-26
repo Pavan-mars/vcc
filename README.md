@@ -108,9 +108,57 @@ conversation writes a lead to it.
 Scheduled weekly runs, a CMS publishing adapter (publishing is a dry run),
 the Claude engine adapter (official SDK), and capture routes for Copilot and Google AI Overviews.
 
-## Pitch deck, strategy document and hosting
+## Pitch deck and strategy document
 
 `docs/deck.html` is the pitch deck and `docs/strategy.pdf` the delivery strategy; the console serves
-both to signed-in staff and links to them from its header. `main.py` is the entry point Vercel uses.
-On Vercel set `AEO_ADMIN_PASSWORD` (sign-in stays off without it), `AEO_SECRET` and `DATABASE_URL`: without a database the store is
-a SQLite file in the instance's temporary folder and is lost when the instance is recycled.
+both to signed-in staff and links to them from its header.
+
+## Production (Vercel)
+
+The console runs at https://vcc-aeo-console.vercel.app. The Vercel project `vcc-aeo-console` is
+connected to this repository: a merge to `main` rebuilds production, and every pull request gets a
+preview build. `main.py` is the entry point Vercel uses.
+
+| Part | Setup |
+|---|---|
+| Sign-in | `AEO_ADMIN_PASSWORD` and `AEO_SECRET` are set on the project for the production environment as sensitive variables (hidden once entered). The user is `admin`. Without `AEO_ADMIN_PASSWORD` sign-in stays off |
+| Storage | A Neon PostgreSQL database (`vcc-aeo-console-db`), added through the Vercel Marketplace and connected to production only; the integration sets `DATABASE_URL`. Without a database the store is a SQLite file in the instance's temporary folder and is lost when the instance is recycled |
+| Certificates | The database connection is verified against a CA bundle file (`certifi` is a declared dependency for this), because the driver's own "system" lookup finds nothing on the Vercel runtime |
+| Preview builds | They have no database or sign-in settings, so sign-in is off on them |
+| Engines | No engine keys are set. Demo clients are always probed with simulated answers; a probe run for a client onboarded as a real brand is refused until a key is set |
+| Agent models | No model endpoint is reachable from production, so every agent step uses the rules fallback. If `AGENT_LLM_BASE_URL` pointed at a reachable server it would be called, with or without `AGENT_LLM_API_KEY` |
+| CRMs | No CRM credentials are set, so a qualified lead is not sent anywhere: the push is a dry run that returns the payload it would have sent |
+
+To set the same up on another Vercel project:
+
+```powershell
+vercel env add AEO_ADMIN_PASSWORD production --sensitive
+```
+
+```powershell
+vercel env add AEO_SECRET production --sensitive
+```
+
+```powershell
+vercel integration add neon -e production --no-env-pull
+```
+
+```powershell
+vercel deploy --prod
+```
+
+Settings take effect on the next deployment. Keep the two values somewhere private; a file named
+`.env.production.local` at the repo root is ignored by git (`.env*` in `.gitignore`) and left out of
+Vercel uploads (`.env*` in `.vercelignore`).
+
+If the database cannot be reached, the server still starts and the page still loads. What else
+answers depends on whether the instance had loaded the store before the outage:
+
+- An instance that starts during the outage holds no store, so every request except the page gets
+  "Storage is not reachable just now" with a 503, the session check and sign-out included. It tries
+  to load the store again on a later request, at most once every 3 seconds, and nothing is seeded
+  in memory meanwhile, so stored data is not overwritten.
+- An instance that was already running keeps answering the session check and sign-out from memory.
+  A new sign-in and any request that needs data get the same 503. It checks storage again on every
+  such request, with no spacing between attempts; each attempt is bounded by
+  `AEO_DB_CONNECT_TIMEOUT`.
