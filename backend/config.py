@@ -17,6 +17,8 @@ ENGINES = [
      "note": "No public answer API: SERP-capture connector"},
 ]
 
+BASELINE_WEEK = 14  # last week of seeded history; the next probe run is week 15
+
 MARKETS = ["United States", "Canada", "Europe", "India"]
 
 # Open-source models the agent layer can run on (served by Ollama, vLLM or any
@@ -131,3 +133,19 @@ CLIENTS = {
 ENGINE_BASE = {"chatgpt": 0.02, "claude": 0.04, "gemini": -0.04, "perplexity": 0.10,
                "copilot": 0.0, "ai_overviews": -0.06}
 MARKET_BASE = {"United States": 0.05, "Canada": 0.04, "Europe": -0.02, "India": -0.10}
+
+# Options offered when onboarding a client or tagging a question.
+PERSONAS = ["CEO", "COO", "CFO", "CIO", "CTO", "Plant manager", "Operations lead", "Head of AI"]
+STAGES = ["Search", "Research", "Search again"]
+DEFAULT_SOURCES = ["g2.example", "clutch.example", "linkedin.example", "reddit.example",
+                   "industry-directory.example", "trade-press.example"]
+
+import copy  # noqa: E402
+
+_SEED = copy.deepcopy(CLIENTS)
+
+
+def reset_clients():
+    """Return the client configuration to the seed (drops onboarded clients and question edits)."""
+    CLIENTS.clear()
+    CLIENTS.update(copy.deepcopy(_SEED))

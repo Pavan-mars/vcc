@@ -96,6 +96,20 @@ dd{margin:0}
 .muted{color:var(--mut)}
 .hide{display:none!important}
 h3.t{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
+.loop{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;padding:0;list-style:none}
+.loop li{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--mut);background:#fff}
+.loop li.done{background:#eef0ff;border-color:var(--acc2);color:#312e81}
+.loop li b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#e5e7eb;color:#374151;font-size:11px}
+.loop li.done b{background:var(--acc);color:#fff}
+.form{display:grid;gap:10px}
+.form label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--mut)}
+.form textarea{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;min-height:74px;resize:vertical}
+.checks{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--ink);font-weight:400}
+.layer{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px}
+.layer.core{border-color:var(--acc);background:#eef0ff}
+.layer code{font-size:12px;color:var(--mut)}
+.bar{height:8px;border-radius:4px;background:#e5e7eb;overflow:hidden;min-width:120px}
+.bar i{display:block;height:100%;background:var(--acc)}
 </style>
 </head>
 <body>
@@ -108,12 +122,62 @@ h3.t{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
   <button id="reset" title="Return every client to week 14">Reset demo</button>
 </header>
 <nav id="nav">
-  <button data-t="soa" class="on">1 · Share of answer</button>
-  <button data-t="pipe">2 · AI sales pipeline</button>
-  <button data-t="leads">3 · Leads into CRM</button>
-  <button data-t="plat">4 · Platform</button>
+  <button data-t="q">1 · Questions</button>
+  <button data-t="soa" class="on">2 · Share of answer</button>
+  <button data-t="content">3 · Content actions</button>
+  <button data-t="pipe">4 · AI sales pipeline</button>
+  <button data-t="leads">5 · Leads into CRM</button>
+  <button data-t="onb">6 · Onboarding</button>
+  <button data-t="rep">7 · Reports and audit</button>
+  <button data-t="plat">8 · Platform</button>
 </nav>
 <main>
+
+<section id="t-q" class="hide grid g-soa">
+  <div class="card"><h2>Add a priority question</h2>
+    <form class="form" id="qform">
+      <label>Buyer question<textarea id="q-text" required placeholder="The question as a buyer would ask an AI engine"></textarea></label>
+      <label>Persona<select id="q-persona"></select></label>
+      <label>Buying stage<select id="q-stage"></select></label>
+      <button class="pri">Add question</button><div id="q-msg" class="muted"></div>
+    </form></div>
+  <div class="card"><h3 class="t">Question workspace</h3>
+    <div class="muted" id="q-sub"></div>
+    <div class="tw"><table class="tbl" id="qtable" style="width:100%;margin-top:10px"></table></div></div>
+</section>
+
+<section id="t-content" class="hide">
+  <div class="card"><h3 class="t">Content actions</h3>
+    <div class="muted">Each brief starts from a measured gap, needs a reviewer's approval, and is closed by a re-probe.</div>
+    <div class="tw"><table class="tbl" id="btable" style="width:100%;margin-top:10px"></table></div></div>
+</section>
+
+<section id="t-onb" class="hide grid g2">
+  <div class="card"><h2>Onboard a client · configuration only, no code</h2>
+    <form class="form" id="oform">
+      <label>Client name<input type="text" id="o-name" required></label>
+      <label>Website domain<input type="text" id="o-domain" placeholder="client.example"></label>
+      <label>Competitors, one per line<textarea id="o-comp"></textarea></label>
+      <label>Proof points the content agent may use, one per line<textarea id="o-proof"></textarea></label>
+      <label>Priority buyer questions, one per line<textarea id="o-qs" required></textarea></label>
+      <label>Minimum staff for a qualified lead<input type="number" id="o-staff" min="0" value="100"></label>
+      <div class="form" style="gap:4px"><span style="font-size:12px;font-weight:600;color:var(--mut)">Verticals that fit</span><span class="checks" id="o-vert"></span></div>
+      <div class="form" style="gap:4px"><span style="font-size:12px;font-weight:600;color:var(--mut)">Project scopes that fit</span><span class="checks" id="o-scope"></span></div>
+      <label>CRM<select id="o-crm"></select></label>
+      <button class="pri">Create client</button><div id="o-msg" class="muted"></div>
+    </form></div>
+  <div class="card"><h2>What onboarding sets up</h2>
+    <p>A new client is a configuration record. The same agents, engines, markets and CRM adapters then serve it.</p>
+    <div class="steps"><span>Question workspace</span><span>Monitoring on 6 engines</span><span>Fit criteria</span><span>CRM mapping</span></div>
+    <p class="muted">A client created here lasts until the demo is reset. Its engine answers are simulated like the seeded clients, with no scripted loss.</p>
+    <h2 style="margin-top:14px">Clients on the platform</h2><div id="o-list"></div></div>
+</section>
+
+<section id="t-rep" class="hide grid g2">
+  <div class="card"><h2>Weekly client report</h2><div id="report"></div></div>
+  <div class="card"><h2>Audit trail · every agent step, approval and connector call</h2>
+    <div class="tw" style="max-height:640px;overflow:auto"><table class="tbl" id="audit" style="width:100%"></table></div></div>
+</section>
 
 <section id="t-soa" class="grid g-soa">
   <div>
@@ -135,6 +199,7 @@ h3.t{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
     </div>
   </div>
   <div class="card">
+    <ol class="loop" id="loop" aria-label="Weekly delivery loop"></ol>
     <div id="soa-msg"></div>
     <h3 class="t" id="soa-title"></h3>
     <div class="muted" id="soa-sub"></div>
@@ -179,6 +244,16 @@ h3.t{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
 
 <section id="t-plat" class="hide">
   <div class="grid g2">
+    <div class="card"><h2>Architecture · where each layer lives in this build</h2>
+      <div class="layer"><b>Experience</b> · delivery console, client report, buyer chat<br><code>frontend/index.html</code></div>
+      <div class="layer"><b>Service</b> · client configuration, runs, approvals, reporting<br><code>backend/service/api.py · backend/config.py</code></div>
+      <div class="layer core"><b>Agents (LangGraph)</b> · monitoring, content and qualification graphs<br><code>backend/agents/</code></div>
+      <div class="layer"><b>Models</b> · gateway with per-task routing and rules fallback<br><code>backend/models/gateway.py</code></div>
+      <div class="layer"><b>Connectors</b> · answer engines, CRM adapters, publishing<br><code>backend/connectors/</code></div>
+      <div class="layer"><b>Data</b> · operational store, evidence, audit trail (in memory in this build)<br><code>backend/store/</code></div></div>
+    <div class="card"><h2>Model gateway · routing by task</h2>
+      <div class="tw"><table class="tbl" id="routes" style="width:100%"></table></div>
+      <p class="muted">A task runs on its preferred model when the model server has it, else on the selected model, else on rules.</p></div>
     <div class="card"><h2>Agent models · open source, served on your own infrastructure</h2>
       <div id="agentstat" style="margin-bottom:8px"></div>
       <div class="tw"><table class="tbl" id="models" style="width:100%"></table></div></div>
@@ -209,18 +284,22 @@ let B, client, view="question", session, lastChanges=[], selLead=null, playing=f
 const C=()=>B.clients.find(c=>c.id===client);
 const engName=id=>B.engines.find(e=>e.id===id)?.name||id;
 
-async function boot(){
-  B=await api("/api/bootstrap"); client=client||B.clients[0].id;
+async function boot(next){
+  const nb=await api("/api/bootstrap"); const want=next||client;
+  B=nb; client=B.clients.some(c=>c.id===want)?want:B.clients[0].id;
   $("#client").innerHTML=B.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join(""); $("#client").value=client;
   const live=B.engines.filter(e=>e.mode==="live").length;
   $("#mode").className="badge "+(live?"b-live":"b-sim");
   $("#mode").textContent=live?`${live} of ${B.engines.length} engines live`:"Demo data · simulated engine answers";
-  renderPlatform(); await loadSoa(); newBuyer();
+  $("#q-persona").innerHTML=B.personas.map(p=>`<option>${esc(p)}</option>`).join(""); $("#q-stage").innerHTML=B.stages.map(p=>`<option>${esc(p)}</option>`).join("");
+  renderPlatform(); renderOnboarding(); await loadSoa(); newBuyer(); refreshTab();
 }
 
 /* ---------- share of answer ---------- */
 async function loadSoa(){
   const d=await api(`/api/soa?client=${client}&view=${view}`);
+  lastChanges=d.changes||[];
+  $("#loop").innerHTML=d.loop.map((s,i)=>`<li class="${s.done?"done":""}"><b>${s.done?"✓":i+1}</b>${esc(s.name)}</li>`).join("");
   $("#wk").textContent="week "+d.week; $("#score").textContent=Math.round(d.score)+"%";
   const dl=$("#delta"); dl.textContent=(d.delta>0?"+":"")+Math.round(d.delta)+" pts this week"; dl.className="delta "+(d.delta<0?"down":"up");
   const t=d.trend,mn=Math.min(...t)-2,mx=Math.max(...t)+2,x=i=>6+i*(248/(t.length-1)),y=v=>54-(v-mn)/(mx-mn)*46;
@@ -234,7 +313,7 @@ async function loadSoa(){
     for(const c of r.cells){
       const lost=lastChanges.some(x=>x.q===r.q&&x.engine===c.engine)&&c.status!=="named";
       const lab=d.aggregate?c.pct+"%":(lost?"✕":c.status==="named"?"✓":c.status==="cited"?"cited":"–");
-      const tip=`${c.named} of ${c.total} markets named`;
+      const tip=`${c.named} of ${c.total} probes named`;
       h+=r.q?`<td class="c click ${c.status}" tabindex="0" role="button" title="${tip}" aria-label="${esc(r.label)}, ${engName(c.engine)}: ${c.status}" data-q="${r.q}" data-e="${c.engine}" ${lost?'style="border:2px solid #b91c1c;color:#b91c1c"':""}>${lab}</td>`
             :`<td class="c ${c.status}" title="${c.named} of ${c.total} probes named">${lab}</td>`;
     }
@@ -245,6 +324,7 @@ async function loadSoa(){
   let m="";
   const open=lastChanges.filter(x=>!d.shipped.some(s=>s.engine===engName(x.engine)&&s.question===x.question));
   for(const x of open) m+=`<div class="alert"><b>One answer dropped the brand.</b> "${esc(x.question)}" on ${engName(x.engine)} lost ${x.lost_markets} market(s) this week. Select the marked cell to generate the content change.</div>`;
+  $("#soa-sub").textContent=C().tagline+" · "+d.samples+" probes this week";
   for(const s of d.shipped) m+=`<div class="good"><b>Content change shipped.</b> "${esc(s.question)}" on ${esc(s.engine)}: share of answer ${Math.round(s.before)}% → ${Math.round(s.after)}% on re-probe.</div>`;
   $("#soa-msg").innerHTML=m;
 }
@@ -266,25 +346,82 @@ async function openCell(q,e){
   dr.innerHTML=`<div class="row"><h3>${esc(d.engine)}</h3><div class="sp"></div><button id="dx">Close</button></div>
    <div style="font-weight:600">${esc(d.question.text)}</div><div class="muted">${esc(d.question.persona)} · ${esc(d.question.stage)}</div>
    ${d.probes.map(p=>`<div class="ans"><div class="row"><b>${esc(p.market)}</b><span class="badge ${p.status==="named"?"b-live":p.status==="cited"?"b-neu":"b-bad"}">${p.status}${p.rank?" · rank "+p.rank:""}</span><span class="badge ${p.mode==="live"?"b-live":"b-sim"}">${p.mode}</span></div>${esc(p.text)}<div class="src">Sources: ${esc((p.citations||[]).join(", ")||"none returned")}</div></div>`).join("")}
-   <div id="briefbox">${gap?`<button class="pri" id="mkbrief">Generate content brief</button>`:`<div class="good">The brand is named in every market for this cell.</div>`}</div>`;
+   <div id="briefbox"></div>`;
   $("#dx").onclick=()=>dr.classList.remove("open");
-  if(gap) $("#mkbrief").onclick=async()=>{
-    $("#briefbox").innerHTML="Content agent working…";
-    const b=await api("/api/brief",{client,q,engine:e});
-    $("#briefbox").innerHTML=`<h2 style="font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin-top:16px">Content agent</h2>
+  const H=t=>`<h2 style="font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin-top:16px">${t}</h2>`;
+  const draw=b=>{
+    if(!b){$("#briefbox").innerHTML=gap?`<button class="pri" id="mkbrief">Generate content brief</button>`:`<div class="good">The brand is named in every market for this cell.</div>`;
+      if(gap)$("#mkbrief").onclick=async()=>{$("#briefbox").innerHTML="Content agent working…";draw(await api("/api/brief",{client,q,engine:e}));loadSoa()};return}
+    let act="";
+    if(b.status==="draft") act=`<div class="row"><input type="text" id="reviewer" value="MARS reviewer" aria-label="Reviewer name"><button class="pri" id="approve">Approve brief</button></div><div class="muted" style="margin-top:6px">Nothing is published until a reviewer approves.</div>`;
+    if(b.status==="approved") act=`<div class="good">Approved by ${esc(b.approved_by)} at ${esc(b.approved_at)}.</div><button class="pri" id="ship">Publish and re-probe</button>`;
+    if(b.status==="verified") act=`<div class="good"><b>Back in the answer.</b> Approved by ${esc(b.approved_by)}. Share of answer ${Math.round(b.before)}% → ${Math.round(b.after)}%.${b.simulated?" Re-probe is simulated in demo mode; live engines take days to weeks to reflect a change.":""}</div><div class="muted">Publishing: ${esc(b.publish.mode)}. ${esc(b.publish.detail)}.</div>`;
+    $("#briefbox").innerHTML=`${H("Content agent · brief "+esc(b.id)+" · "+esc(b.status))}
      <div class="steps">${b.trace.map(n=>`<span>${n}</span>`).join("")}</div>
-     <div class="alert" style="margin-top:8px"><b>Diagnosis.</b> ${esc(b.diagnosis.finding)} Competitors named: ${esc(b.diagnosis.competitors_named.join(", "))}.</div>
+     <div class="alert" style="margin-top:8px"><b>Diagnosis.</b> ${esc(b.diagnosis.finding)} Competitors named: ${esc(b.diagnosis.competitors_named.join(", ")||"none")}.</div>
      <b>Answer-first page</b> <span class="muted">${esc(b.brief.page)}</span>
      <div class="ans">${esc(b.brief.answer_first)}</div>
      <b>FAQ</b>${b.brief.faqs.map(f=>`<div class="ans"><b>${esc(f.q)}</b>\n${esc(f.a)}</div>`).join("")}
      <b>Schema markup</b><pre>${esc(JSON.stringify(b.schema,null,2))}</pre>
      <b>Placement plan</b>${b.placements.map(p=>`<div class="ans"><b>${esc(p.where)}</b>\n${esc(p.action)}</div>`).join("")}
-     <div class="muted" style="margin:8px 0">Drafted by: ${esc(b.drafted_by)}. A reviewer approves before anything is published.</div>
-     <button class="pri" id="ship">Mark as shipped and re-probe</button>`;
-    $("#ship").onclick=async()=>{const r=await api("/api/ship",{client,q,engine:e});
-      $("#briefbox").insertAdjacentHTML("beforeend",`<div class="good" style="margin-top:10px"><b>Back in the answer.</b> Share of answer ${Math.round(r.before)}% → ${Math.round(r.after)}%.${r.simulated?" Re-probe is simulated in demo mode; live engines take days to weeks to reflect a change.":""}</div>`);
-      $("#ship").remove(); loadSoa()};
+     <div class="muted" style="margin:8px 0">Drafted by: ${esc(b.drafted_by)}.</div>${act}`;
+    if(b.status==="draft")$("#approve").onclick=async()=>{draw(await api("/api/brief/approve",{client,id:b.id,reviewer:$("#reviewer").value.trim()}));loadSoa()};
+    if(b.status==="approved")$("#ship").onclick=async()=>{draw(await api("/api/ship",{client,id:b.id}));loadSoa()};
   };
+  draw(d.brief);
+}
+
+/* ---------- questions ---------- */
+async function loadQuestions(){
+  const Q=await api("/api/questions?client="+client);
+  $("#q-sub").textContent=`${Q.length} priority questions for ${C().name}, each probed on ${B.engines.length} engines in ${B.markets.length} markets.`;
+  $("#qtable").innerHTML=`<tr><th>Question</th><th>Persona</th><th>Stage</th><th></th></tr>`+Q.map(q=>`<tr><td>${esc(q.text)}</td><td>${esc(q.persona)}</td><td>${esc(q.stage)}</td><td><button data-id="${q.id}" aria-label="Remove question: ${esc(q.short)}">Remove</button></td></tr>`).join("");
+  $$("#qtable button").forEach(b=>b.onclick=async()=>{const r=await api("/api/questions/delete",{client,id:b.dataset.id});$("#q-msg").textContent=r.detail||"";await boot()});
+}
+$("#qform").onsubmit=async e=>{e.preventDefault();
+  const r=await api("/api/questions",{client,text:$("#q-text").value,persona:$("#q-persona").value,stage:$("#q-stage").value});
+  if(r.detail){$("#q-msg").textContent=r.detail;return}
+  $("#q-text").value="";$("#q-msg").textContent="Added. It is now on the share-of-answer grid.";await boot()};
+
+/* ---------- content actions ---------- */
+async function loadBriefs(){
+  const L=await api("/api/briefs?client="+client);
+  const tag={draft:"b-sim",approved:"b-neu",verified:"b-live"}, lab={draft:"Draft · awaiting approval",approved:"Approved · ready to publish",verified:"Published · re-probe confirmed"};
+  $("#btable").innerHTML=L.length?`<tr><th>Brief</th><th>Question</th><th>Engine</th><th>Status</th><th>Reviewer</th><th>Result</th><th></th></tr>`+L.map(b=>`<tr><td>${esc(b.id)}</td><td>${esc(b.question)}</td><td>${esc(b.engine_name)}</td><td><span class="badge ${tag[b.status]}">${lab[b.status]}</span></td><td>${esc(b.approved_by||"")}</td><td>${b.after!=null?Math.round(b.before)+"% → "+Math.round(b.after)+"%":""}</td><td><button data-q="${b.q}" data-e="${b.engine}">Open</button></td></tr>`).join("")
+    :`<tr><td class="muted">No briefs yet. Run the weekly probe, then select a gap on the share-of-answer grid.</td></tr>`;
+  $$("#btable button").forEach(x=>x.onclick=()=>openCell(x.dataset.q,x.dataset.e));
+}
+
+/* ---------- onboarding ---------- */
+const lines=id=>$(id).value.split("\n").map(x=>x.trim()).filter(Boolean);
+function renderOnboarding(){
+  $("#o-vert").innerHTML=B.verticals.map(v=>`<label style="display:inline-flex;gap:5px;font-weight:400;color:var(--ink);font-size:13px"><input type="checkbox" value="${esc(v)}">${esc(v)}</label>`).join("");
+  $("#o-scope").innerHTML=B.scopes.map(v=>`<label style="display:inline-flex;gap:5px;font-weight:400;color:var(--ink);font-size:13px"><input type="checkbox" value="${esc(v)}">${esc(v)}</label>`).join("");
+  $("#o-crm").innerHTML=B.crms.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  $("#o-list").innerHTML=B.clients.map(c=>`<div class="layer"><b>${esc(c.name)}</b><br><span class="muted">${esc(c.tagline)}</span></div>`).join("");
+}
+$("#oform").onsubmit=async e=>{e.preventDefault();
+  const picked=id=>$$(id+" input:checked").map(x=>x.value);
+  const r=await api("/api/clients",{name:$("#o-name").value,domain:$("#o-domain").value,competitors:lines("#o-comp"),proof_points:lines("#o-proof"),questions:lines("#o-qs"),min_staff:+$("#o-staff").value,verticals:picked("#o-vert"),scopes:picked("#o-scope"),crm:$("#o-crm").value});
+  if(!r.id){$("#o-msg").textContent=r.detail||"Could not create the client.";return}
+  e.target.reset();lastChanges=[];selLead=null;await boot(r.id);loadLeads();
+  $("#o-msg").textContent="Created. It is now the selected client; open tab 2 to run its first probe."};
+
+/* ---------- reports and audit ---------- */
+async function loadReport(){
+  const [r,a]=await Promise.all([api("/api/report?client="+client),api("/api/audit?client="+client)]);
+  const bars=L=>L.map(x=>`<tr><td>${esc(x.name)}</td><td style="width:55%"><div class="bar"><i style="width:${x.pct}%"></i></div></td><td>${x.pct}%</td></tr>`).join("");
+  $("#report").innerHTML=`<h3 class="t">${esc(r.client)} · week ${r.week}</h3>
+   <div><span class="kpi">${Math.round(r.score)}%</span><span class="delta ${r.delta<0?"down":"up"}">${r.delta>0?"+":""}${r.delta} pts on last week</span></div>
+   <p class="muted">Share of answer: named in ${r.named} of ${r.probes} probes. Cited but not named in ${r.cited}; absent in ${r.absent}.</p>
+   <b>By AI engine</b><table class="tbl" style="width:100%">${bars(r.by_engine)}</table>
+   <b style="display:block;margin-top:12px">By market</b><table class="tbl" style="width:100%">${bars(r.by_market)}</table>
+   <b style="display:block;margin-top:12px">Losses this week</b>${r.losses.length?r.losses.map(x=>`<div class="ans">${esc(x.question)} on ${engName(x.engine)}: lost ${x.lost_markets} market(s)</div>`).join(""):`<p class="muted">None flagged.</p>`}
+   <b>Content actions</b>${r.actions.length?r.actions.map(x=>`<div class="ans">${esc(x.question)} on ${esc(x.engine)}: ${esc(x.status)}${x.after!=null?` · ${Math.round(x.before)}% → ${Math.round(x.after)}%`:""}</div>`).join(""):`<p class="muted">None yet.</p>`}
+   <b>Nearest opportunities</b><p class="muted">${r.near_total} question and engine pairs cite the brand's site without naming the brand.${r.near.length?" For example: "+r.near.slice(0,3).map(x=>esc(x.question)+" on "+esc(x.engine)).join("; ")+".":""}</p>
+   <b>AI sales pipeline</b><p class="muted">${r.leads.qualified} lead(s) qualified and routed, ${r.leads.screened_out} screened out.</p>
+   <b>Method</b><p class="muted">${esc(r.method)}</p>`;
+  $("#audit").innerHTML=a.length?`<tr><th>Time</th><th>Layer</th><th>Actor</th><th>Action</th><th>Detail</th></tr>`+a.map(x=>`<tr><td>${x.at}</td><td>${esc(x.layer)}</td><td>${esc(x.actor)}</td><td>${esc(x.action)}</td><td class="muted">${esc(x.detail)}${x.model?" · "+esc(x.model):""}</td></tr>`).join(""):`<tr><td class="muted">No events yet for this client.</td></tr>`;
 }
 
 /* ---------- pipeline ---------- */
@@ -306,7 +443,7 @@ async function send(text){
   bubble("a",r.reply); renderFit(r.fit||{},r.lead||{});
   $("#qtrace").innerHTML=(r.trace||[]).map(n=>`<span>${n}</span>`).join("")||"<span>closed</span>";
   $("#qby").textContent=r.extracted_by?"Extraction: "+r.extracted_by:"";
-  if(r.outcome==="qualified") $("#outcome").innerHTML=`<div class="out q">AI-QUALIFIED LEAD<small>Routed to ${esc(r.crm.crm)} (${esc(r.crm.mode)}) · see tab 3</small></div>`;
+  if(r.outcome==="qualified") $("#outcome").innerHTML=`<div class="out q">AI-QUALIFIED LEAD<small>Routed to ${esc(r.crm.crm)} (${esc(r.crm.mode)}) · see tab 5</small></div>`;
   if(r.outcome==="screened_out") $("#outcome").innerHTML=`<div class="out s">SCREENED OUT<small>Outside the client's criteria. No sales time spent.</small></div>`;
   if(r.outcome!=="asking") loadLeads();
 }
@@ -318,7 +455,9 @@ const SCRIPTS={
  mars:{q:["We want agentic AI to triage claims and draft responses.","We're an insurance company with 4,200 employees.","Pilot live within 4 months.","I'm Alex Morgan from Keystone Mutual, alex.morgan@keystonemutual.example"],
        s:["I want an AI agent for my shop.","We're a retail store with 8 employees."]}};
 async function play(kind){ if(playing)return; playing=true; newBuyer();
-  for(const line of SCRIPTS[client][kind]){ await new Promise(r=>setTimeout(r,900)); await send(line); if($("#outcome").innerHTML) break; }
+  const cr=C().criteria, gen={q:[`We need help with a ${cr.scopes[0]||"new"} project.`,`We are a ${cr.verticals[0]||"manufacturing"} company with ${Math.max(cr.min_staff*2,50)} staff.`,"We need it live within 3 months.","I'm Sam Lee from Example Co, sam.lee@example.com"],
+    s:[`We need help with a ${cr.scopes[0]||"new"} project.`,`We are a ${cr.verticals[0]||"manufacturing"} company with ${Math.max(Math.floor(cr.min_staff/10),1)} staff.`]};
+  for(const line of (SCRIPTS[client]||gen)[kind]){ await new Promise(r=>setTimeout(r,900)); await send(line); if($("#outcome").innerHTML) break; }
   playing=false; }
 $("#play-q").onclick=()=>play("q"); $("#play-s").onclick=()=>play("s");
 
@@ -352,8 +491,9 @@ function renderPlatform(){
   $("#agentstat").innerHTML=a.live?`<span class="badge b-live">Connected</span> ${esc(a.model)} at ${esc(a.base_url)}`
     :`<span class="badge b-sim">Rules fallback active</span> <span class="muted">${a.reachable?"Model "+esc(a.model)+" is not pulled on":"No model server reachable at"} ${esc(a.base_url)}</span>`;
   $("#models").innerHTML=`<tr><th>Model</th><th>Family</th><th>Licence</th><th>Used for</th><th></th></tr>`+B.agent_models.map(m=>`<tr><td><b>${esc(m.id)}</b></td><td>${esc(m.family)} · ${esc(m.vendor)}</td><td>${esc(m.licence)}</td><td>${esc(m.use)}</td><td><button data-m="${m.id}" ${m.id===a.model?"disabled":""}>${m.id===a.model?"Selected":"Select"}</button></td></tr>`).join("");
-  $$("#models button").forEach(b=>b.onclick=async()=>{const r=await api("/api/settings",{client,agent_model:b.dataset.m});B.agent=r.agent;renderPlatform()});
+  $$("#models button").forEach(b=>b.onclick=async()=>{const r=await api("/api/settings",{client,agent_model:b.dataset.m});B.agent=r.agent;B.routes=r.routes;renderPlatform()});
   $("#engs").innerHTML=`<tr><th>Engine</th><th>Access</th><th>Status</th><th>Note</th></tr>`+B.engines.map(e=>`<tr><td><b>${esc(e.name)}</b></td><td>${esc(e.access)}</td><td><span class="badge ${e.mode==="live"?"b-live":"b-sim"}">${e.mode}</span></td><td class="muted">${esc(e.note||(e.mode==="live"?"API key found":"Set the API key to probe live"))}</td></tr>`).join("");
+  $("#routes").innerHTML=`<tr><th>Task</th><th>Preferred model</th><th>Running on</th></tr>`+B.routes.map(r=>`<tr><td><b>${esc(r.task)}</b></td><td>${esc(r.preferred)}</td><td><span class="badge ${r.using==="rules fallback"?"b-sim":"b-live"}">${esc(r.using)}</span></td></tr>`).join("");
   $("#crm").innerHTML=B.crms.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join(""); $("#crm").value=C().crm;
   const cr=C().criteria; $("#minstaff").value=cr.min_staff; $("#crit").textContent=`Verticals: ${cr.verticals.join(", ")}. Scopes: ${cr.scopes.join(", ")}.`;
 }
@@ -361,9 +501,11 @@ $("#crm").onchange=async e=>{C().crm=e.target.value;await api("/api/settings",{c
 $("#savecrit").onclick=async()=>{const v=+$("#minstaff").value;C().criteria.min_staff=v;await api("/api/settings",{client,criteria:{min_staff:v}});renderFit({})};
 
 /* ---------- shell ---------- */
-$("#nav").onclick=e=>{const b=e.target.closest("button");if(!b)return;$$("#nav button").forEach(x=>x.classList.toggle("on",x===b));
-  ["soa","pipe","leads","plat"].forEach(t=>$("#t-"+t).classList.toggle("hide",t!==b.dataset.t)); if(b.dataset.t==="leads")loadLeads()};
-$("#client").onchange=e=>{client=e.target.value;lastChanges=[];selLead=null;$("#drawer").classList.remove("open");$("#trace").textContent="Idle. Run the weekly probe to watch the LangGraph agent work.";renderPlatform();loadSoa();newBuyer();loadLeads()};
+let tab="soa";
+function refreshTab(){({q:loadQuestions,content:loadBriefs,leads:loadLeads,rep:loadReport}[tab]||(()=>{}))()}
+$("#nav").onclick=e=>{const b=e.target.closest("button");if(!b)return;$$("#nav button").forEach(x=>x.classList.toggle("on",x===b));tab=b.dataset.t;
+  ["q","soa","content","pipe","leads","onb","rep","plat"].forEach(t=>$("#t-"+t).classList.toggle("hide",t!==tab)); refreshTab()};
+$("#client").onchange=e=>{client=e.target.value;lastChanges=[];selLead=null;$("#drawer").classList.remove("open");$("#trace").textContent="Idle. Run the weekly probe to watch the LangGraph agent work.";renderPlatform();loadSoa();newBuyer();loadLeads();refreshTab()};
 $("#reset").onclick=async()=>{await api("/api/reset",{});lastChanges=[];selLead=null;$("#drawer").classList.remove("open");$("#trace").textContent="Idle. Run the weekly probe to watch the LangGraph agent work.";await boot();loadLeads()};
 boot();
 </script>

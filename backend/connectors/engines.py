@@ -7,11 +7,11 @@ import hashlib
 import os
 import re
 
-from . import llm
-from .data import CLIENTS, ENGINE_BASE, ENGINES, MARKET_BASE
+from ..models import gateway as llm
+from ..config import BASELINE_WEEK, CLIENTS, ENGINE_BASE, ENGINES, MARKET_BASE
 
 FIXES = set()  # (client_id, question_id, engine_id) cells where a content change has shipped
-BASELINE_WEEK = 14
+
 
 
 def _unit(*parts):

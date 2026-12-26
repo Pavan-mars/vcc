@@ -8,7 +8,7 @@ import os
 
 import httpx
 
-from .data import CRMS
+from ..config import CRMS
 
 
 def _summary(lead):

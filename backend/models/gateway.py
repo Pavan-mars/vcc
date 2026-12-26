@@ -7,6 +7,7 @@ the same contract. Returns None on any failure so callers fall back to rules.
 import json
 import os
 import re
+import time
 
 import httpx
 
@@ -33,7 +34,9 @@ def chat(base_url, model, messages, api_key="", timeout=60.0, temperature=0.2):
 
 def agent_status(refresh=False):
     """Is the open-source agent model endpoint up, and does it have the selected model?"""
-    if _state["reachable"] is None or refresh:
+    stale = time.time() - _state.get("at", 0) > 30  # a refresh re-checks at most every 30 seconds
+    if _state["reachable"] is None or (refresh and stale):
+        _state["at"] = time.time()
         try:
             r = httpx.get(AGENT_BASE_URL.rstrip("/") + "/models", timeout=1.5,
                           headers={"Authorization": f"Bearer {AGENT_API_KEY}"})
@@ -53,18 +56,39 @@ def set_agent_model(model):
     return agent_status()
 
 
-def agent_chat(system, user, timeout=90.0):
-    """Returns text from the selected open-source model, or None to trigger the rules fallback."""
-    if not agent_status()["live"]:
+# Preferred model per task. The gateway uses it when the model server has it, else the selected model.
+TASK_ROUTES = {"classify": "qwen3:32b", "extract": "qwen3:32b", "diagnose": "deepseek-r1:32b",
+               "draft": "llama3.3:70b", "converse": "llama3.3:70b"}
+
+
+def model_for(task=None):
+    """The model a task will run on, or None when the rules fallback applies."""
+    st = agent_status()
+    if not st["reachable"]:
         return None
-    out = chat(AGENT_BASE_URL, _state["model"],
+    for candidate in (TASK_ROUTES.get(task), _state["model"]):
+        if candidate in st["available"]:
+            return candidate
+    return None
+
+
+def routes():
+    return [{"task": t, "preferred": m, "using": model_for(t) or "rules fallback"} for t, m in TASK_ROUTES.items()]
+
+
+def agent_chat(system, user, task=None, timeout=90.0):
+    """Returns text from the routed open-source model, or None to trigger the rules fallback."""
+    model = model_for(task)
+    if not model:
+        return None
+    out = chat(AGENT_BASE_URL, model,
                [{"role": "system", "content": system}, {"role": "user", "content": user}],
                api_key=AGENT_API_KEY, timeout=timeout)
     return out.get("text")
 
 
-def agent_json(system, user):
-    text = agent_chat(system + " Reply with one JSON object and nothing else.", user)
+def agent_json(system, user, task=None):
+    text = agent_chat(system + " Reply with one JSON object and nothing else.", user, task=task)
     if not text:
         return None
     match = re.search(r"\{.*\}", text, re.S)

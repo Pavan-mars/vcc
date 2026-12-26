@@ -38,18 +38,39 @@ Live paths are implemented but have not been exercised against real endpoints ye
 | Live engine probes | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY` (optional `*_MODEL` overrides) |
 | CRM sandbox push | `SALESFORCE_BASE_URL` + `SALESFORCE_TOKEN`; same pattern for `DYNAMICS`, `ORACLE`, `HUBSPOT`, `ZOHO` |
 
-Model tags, engines, CRMs, clients, questions and fit criteria are all in `backend/data.py`.
+Model tags, engines, CRMs, clients, questions and fit criteria are all in `backend/config.py`.
+
+## Framework
+
+The prototype follows the delivery strategy document: eight modules, a nine-step weekly loop
+and a layered architecture.
+
+| Console tab | Strategy module |
+|---|---|
+| 1 Questions | Question workspace: add, tag and remove priority questions |
+| 2 Share of answer | Probe and monitoring, the dashboard, and the weekly loop tracker |
+| 3 Content actions | Briefs with their status: draft, approved, published and re-probed |
+| 4 AI sales pipeline | Qualifying agent |
+| 5 Leads into CRM | Fit and routing, with the payload for each CRM |
+| 6 Onboarding | Create a client from configuration only |
+| 7 Reports and audit | Weekly client report and the audit trail |
+| 8 Platform | Layer map, model routing by task, engines, CRM and fit settings |
+
+A brief cannot be published until a reviewer approves it; the API refuses the request otherwise.
 
 ## Layout
 
-- `backend/graphs.py`: the three LangGraph agents
-- `backend/engines.py`: engine probes (live or simulated) and the answer classifier
-- `backend/llm.py`: provider-neutral chat client for the agent models
-- `backend/crm.py`: lead mapping for Salesforce, Dynamics 365, Oracle CX Sales, HubSpot, Zoho
-- `backend/app.py`: FastAPI service and API
-- `frontend/index.html`: the console
+| Layer | Code |
+|---|---|
+| Experience | `frontend/index.html` |
+| Service | `backend/service/api.py`, `backend/config.py` (`backend/app.py` is the uvicorn entry point) |
+| Agents (LangGraph) | `backend/agents/monitoring.py`, `content.py`, `qualification.py` |
+| Models | `backend/models/gateway.py`: OpenAI-compatible client, per-task routing, rules fallback |
+| Connectors | `backend/connectors/engines.py`, `crm.py`, `publishing.py` |
+| Data | `backend/store/db.py` (operational state and evidence), `audit.py` (audit trail) |
 
 ## Not built yet
 
-Claude engine adapter (official SDK), browser/SERP capture for Copilot and Google AI Overviews,
-persistence, authentication, multi-tenant client onboarding, scheduled weekly runs.
+Persistence (the store is in memory and resets on restart), authentication and roles, scheduled
+weekly runs, repeated sampling per cell, a CMS publishing adapter (publishing is a dry run),
+the Claude engine adapter (official SDK), and capture routes for Copilot and Google AI Overviews.
