@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AEO Delivery Console</title>
+<style>
+:root{--ink:#111827;--mut:#5b6474;--line:#e3e6ec;--bg:#f5f6f8;--card:#fff;--acc:#4338ca;--acc2:#c7d2fe;
+--ok:#047857;--okbg:#ecfdf5;--bad:#b91c1c;--badbg:#fef2f2;--warn:#92400e;--warnbg:#fffbeb}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{display:flex;align-items:center;gap:16px;padding:12px 24px;background:#111827;color:#fff;flex-wrap:wrap}
+header h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.01em}
+header .sub{color:#aab2c0;font-size:12px}
+header select,header button{margin-left:0}
+.sp{flex:1}
+select,input,button{font:inherit}
+select,input[type=text],input[type=number]{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+button{padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+button:hover{border-color:#b9bfcc}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.pri:hover{background:#3730a3}
+button:disabled{opacity:.5;cursor:not-allowed}
+.c.unprobed{color:var(--mut);font-style:italic}
+button:focus-visible,select:focus-visible,input:focus-visible,td.c:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.b-sim{background:var(--warnbg);color:var(--warn);border:1px solid #fde68a}
+.b-live{background:var(--okbg);color:var(--ok);border:1px solid #a7f3d0}
+.b-bad{background:var(--badbg);color:var(--bad);border:1px solid #fecaca}
+.b-neu{background:#eef0f4;color:#374151}
+nav{display:flex;gap:4px;padding:0 24px;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;padding:13px 14px;color:var(--mut);font-weight:600;background:none;white-space:nowrap}
+nav button.on{color:var(--acc);border-bottom-color:var(--acc)}
+main{padding:20px 24px;max-width:1440px;margin:0 auto}
+.grid{display:grid;gap:16px}
+.g-soa{grid-template-columns:300px minmax(0,1fr)}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:980px){.g-soa,.g3,.g2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin:0 0 10px;font-weight:650}
+.kpi{font-size:44px;font-weight:750;line-height:1;letter-spacing:-.02em}
+.delta{font-weight:650;margin-left:8px;font-size:14px}
+.up{color:var(--ok)}.down{color:var(--bad)}
+.seg{display:grid;gap:6px;margin:14px 0}
+.seg button{text-align:left}
+.seg button.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.trace{font:12px/1.5 ui-monospace,Consolas,monospace;background:#0f172a;color:#d7dce6;border-radius:8px;padding:10px;min-height:120px;max-height:260px;overflow:auto}
+.trace .n{color:#a5b4fc}
+table{border-collapse:separate;border-spacing:4px;width:100%}
+th{font-size:12px;color:var(--mut);font-weight:600;padding:4px;text-align:center}
+th.l,td.l{text-align:left}
+td.l{padding:6px 8px 6px 0;min-width:190px}
+td.l small{display:block;color:var(--mut);font-size:11.5px}
+td.c{height:38px;border-radius:7px;text-align:center;font-size:12px;font-weight:650;min-width:64px}
+td.named{background:var(--acc);color:#fff}
+td.cited{background:var(--acc2);color:#312e81}
+td.absent{background:#fff;border:1.5px dashed #c3c8d3;color:#6b7280}
+td.click{cursor:pointer}
+td.click:hover{box-shadow:0 0 0 2px #111827}
+.tw{overflow-x:auto}
+.legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--mut);font-size:12px;margin-top:10px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.alert{background:var(--badbg);border:1px solid #fecaca;color:#7f1d1d;border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.good{background:var(--okbg);border:1px solid #a7f3d0;color:#064e3b;border-radius:10px;padding:10px 12px;margin-bottom:12px}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(620px,100%);background:#fff;border-left:1px solid var(--line);box-shadow:-12px 0 40px rgba(17,24,39,.14);padding:20px;overflow:auto;transform:translateX(105%);transition:transform .2s;z-index:5}
+#drawer.open{transform:none}
+#drawer h3{margin:0 0 4px;font-size:17px}
+pre{background:#0f172a;color:#d7dce6;padding:12px;border-radius:8px;overflow:auto;font:12px/1.5 ui-monospace,Consolas,monospace;margin:8px 0;white-space:pre-wrap;word-break:break-word}
+.ans{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;font-size:13px;white-space:pre-wrap}
+.ans .src{color:var(--mut);font-size:12px;margin-top:6px}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.steps span{background:#eef0ff;color:#312e81;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600}
+.steps span+span::before{content:"→ ";color:#818cf8}
+.steps.plain span+span::before{content:""}
+.chat{display:flex;flex-direction:column;gap:8px;min-height:230px;max-height:340px;overflow:auto;padding:4px}
+.m{max-width:85%;padding:8px 12px;border-radius:12px}
+.m.a{background:#eef0f4;align-self:flex-start}
+.m.u{background:#111827;color:#fff;align-self:flex-end}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row input[type=text]{flex:1;min-width:120px}
+.fit{display:flex;justify-content:space-between;gap:8px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+.fit.pass{background:var(--okbg);border-color:#a7f3d0}.fit.fail{background:var(--badbg);border-color:#fecaca}
+.out{border-radius:10px;padding:14px;text-align:center;font-weight:700;margin-top:10px}
+.out.q{background:var(--acc);color:#fff}.out.s{background:var(--badbg);color:var(--bad);border:1px solid #fecaca}
+.out small{display:block;font-weight:500;opacity:.9}
+.rank{border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin:5px 0;color:var(--mut)}
+.rank.me{border-color:var(--acc);background:#eef0ff;color:var(--ink);font-weight:650}
+dl{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;margin:0}
+dt{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.05em;padding-top:2px}
+dd{margin:0}
+.lead{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer;background:#fff;width:100%;text-align:left;display:block}
+.lead.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.tabs button.on{background:#111827;color:#fff;border-color:#111827}
+.tbl{border-spacing:0;border-collapse:collapse}
+.tbl th,.tbl td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px}
+.muted{color:var(--mut)}
+.hide{display:none!important}
+h3.t{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
+.loop{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;padding:0;list-style:none}
+.loop li{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--mut);background:#fff}
+.loop li.done{background:#eef0ff;border-color:var(--acc2);color:#312e81}
+.loop li b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#e5e7eb;color:#374151;font-size:11px}
+.loop li.done b{background:var(--acc);color:#fff}
+.form{display:grid;gap:10px}
+.form label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--mut)}
+.form textarea{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;min-height:74px;resize:vertical}
+.checks{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--ink);font-weight:400}
+.layer{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px}
+.layer.core{border-color:var(--acc);background:#eef0ff}
+.layer code{font-size:12px;color:var(--mut)}
+.bar{height:8px;border-radius:4px;background:#e5e7eb;overflow:hidden;min-width:120px}
+.bar i{display:block;height:100%;background:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>AEO Delivery Console</h1><div class="sub">MARS delivery prototype for the VSS Adaptive AEO programme</div></div>
+  <div class="sp"></div>
+  <span id="mode" class="badge b-sim">Loading</span>
+  <label class="sub" for="client">Client</label>
+  <select id="client"></select>
+  <button id="reset" title="Return every client to week 14">Reset demo</button>
+</header>
+<nav id="nav">
+  <button data-t="q">1 · Questions</button>
+  <button data-t="soa" class="on">2 · Share of answer</button>
+  <button data-t="content">3 · Content actions</button>
+  <button data-t="pipe">4 · AI sales pipeline</button>
+  <button data-t="leads">5 · Leads into CRM</button>
+  <button data-t="onb">6 · Onboarding</button>
+  <button data-t="rep">7 · Reports and audit</button>
+  <button data-t="plat">8 · Platform</button>
+</nav>
+<main>
+
+<section id="t-q" class="hide grid g-soa">
+  <div class="card"><h2>Add a priority question</h2>
+    <form class="form" id="qform">
+      <label>Buyer question<textarea id="q-text" required placeholder="The question as a buyer would ask an AI engine"></textarea></label>
+      <label>Persona<select id="q-persona"></select></label>
+      <label>Buying stage<select id="q-stage"></select></label>
+      <button class="pri">Add question</button><div id="q-msg" class="muted"></div>
+    </form></div>
+  <div class="card"><h3 class="t">Question workspace</h3>
+    <div class="muted" id="q-sub"></div>
+    <div class="tw"><table class="tbl" id="qtable" style="width:100%;margin-top:10px"></table></div></div>
+</section>
+
+<section id="t-content" class="hide">
+  <div class="card"><h3 class="t">Content actions</h3>
+    <div class="muted">Each brief starts from a measured gap, needs a reviewer's approval, and is closed by a re-probe.</div>
+    <div class="tw"><table class="tbl" id="btable" style="width:100%;margin-top:10px"></table></div></div>
+</section>
+
+<section id="t-onb" class="hide grid g2">
+  <div class="card"><h2>Onboard a client · configuration only, no code</h2>
+    <form class="form" id="oform">
+      <label>Client name<input type="text" id="o-name" required></label>
+      <label>Website domain<input type="text" id="o-domain" placeholder="client.example"></label>
+      <label>Competitors, one per line<textarea id="o-comp"></textarea></label>
+      <label>Proof points the content agent may use, one per line<textarea id="o-proof"></textarea></label>
+      <label>Priority buyer questions, one per line<textarea id="o-qs" required></textarea></label>
+      <label>Minimum staff for a qualified lead<input type="number" id="o-staff" min="0" value="100"></label>
+      <div class="form" style="gap:4px"><span style="font-size:12px;font-weight:600;color:var(--mut)">Verticals that fit</span><span class="checks" id="o-vert"></span></div>
+      <div class="form" style="gap:4px"><span style="font-size:12px;font-weight:600;color:var(--mut)">Project scopes that fit</span><span class="checks" id="o-scope"></span></div>
+      <label>CRM<select id="o-crm"></select></label>
+      <button class="pri">Create client</button><div id="o-msg" class="muted"></div>
+    </form></div>
+  <div class="card"><h2>What onboarding sets up</h2>
+    <p>A new client is a configuration record. The same agents, engines, markets and CRM adapters then serve it.</p>
+    <div class="steps"><span>Question workspace</span><span>Monitoring on 6 engines</span><span>Fit criteria</span><span>CRM mapping</span></div>
+    <p class="muted">A client created here lasts until the demo is reset. Its engine answers are simulated like the seeded clients, with no scripted loss.</p>
+    <h2 style="margin-top:14px">Clients on the platform</h2><div id="o-list"></div></div>
+</section>
+
+<section id="t-rep" class="hide grid g2">
+  <div class="card"><h2>Weekly client report</h2><div id="report"></div></div>
+  <div class="card"><h2>Audit trail · every agent step, approval and connector call</h2>
+    <div class="tw" style="max-height:640px;overflow:auto"><table class="tbl" id="audit" style="width:100%"></table></div></div>
+</section>
+
+<section id="t-soa" class="grid g-soa">
+  <div>
+    <div class="card">
+      <h2>Share of answer · <span id="wk"></span></h2>
+      <div><span class="kpi" id="score"></span><span class="delta" id="delta"></span></div>
+      <div class="muted" id="spread" style="font-size:12px;margin-top:6px"></div>
+      <svg id="spark" viewBox="0 0 260 60" width="100%" height="60" role="img" aria-label="Weekly share of answer trend"></svg>
+      <div class="seg" id="views">
+        <button data-v="question" class="on">By question</button>
+        <button data-v="persona">By persona</button>
+        <button data-v="market">By market</button>
+        <button data-v="engine">By AI engine</button>
+      </div>
+      <button class="pri" id="run" style="width:100%">Run this week's probe</button>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Monitoring agent · live trace</h2>
+      <div class="trace" id="trace">Idle. Run the weekly probe to watch the LangGraph agent work.</div>
+    </div>
+  </div>
+  <div class="card">
+    <ol class="loop" id="loop" aria-label="Weekly delivery loop"></ol>
+    <div id="soa-msg"></div>
+    <h3 class="t" id="soa-title"></h3>
+    <div class="muted" id="soa-sub"></div>
+    <div class="tw"><table id="grid" style="margin-top:10px"></table></div>
+    <div class="legend">
+      <span><i style="background:var(--acc)"></i>Named in the answer</span>
+      <span><i style="background:var(--acc2)"></i>Cited, not named</span>
+      <span><i style="border:1.5px dashed #c3c8d3"></i>Absent</span>
+      <span id="hint"></span>
+    </div>
+  </div>
+</section>
+
+<section id="t-pipe" class="hide">
+  <div class="row" style="margin-bottom:14px">
+    <h3 class="t" style="margin:0">An AI-referred buyer arrives. The agent qualifies.</h3><div class="sp"></div>
+    <button id="play-q" class="pri">Play a qualified buyer</button>
+    <button id="play-s">Play a screened-out buyer</button>
+    <button id="newbuyer">New buyer</button>
+  </div>
+  <div class="grid g3">
+    <div class="card"><h2>1 · AI answer the buyer saw</h2>
+      <div id="p-q" style="font-weight:600;margin-bottom:8px"></div><div id="p-ranks"></div>
+      <p class="muted" style="margin-bottom:0">The buyer clicks through from the answer engine to the client's site.</p></div>
+    <div class="card"><h2>2 · Qualifying agent on the client's site</h2>
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <form class="row" id="chatf" style="margin-top:10px">
+        <input type="text" id="msg" placeholder="Reply as the buyer" aria-label="Reply as the buyer" autocomplete="off">
+        <button class="pri">Send</button></form></div>
+    <div class="card"><h2>3 · Fit filters · the client's criteria</h2>
+      <div id="fits"></div><div id="outcome"></div>
+      <h2 style="margin-top:14px">Agent graph path this turn</h2><div class="steps" id="qtrace"><span>waiting</span></div>
+      <div class="muted" id="qby" style="font-size:12px"></div></div>
+  </div>
+</section>
+
+<section id="t-leads" class="hide grid g-soa">
+  <div><div class="card"><h2>Lead inbox</h2><div id="leadlist" class="muted">No leads yet. Run a buyer through the pipeline tab.</div></div></div>
+  <div class="card" id="leadcard"><h3 class="t">Qualified. Routed. Ready for the sales team.</h3>
+    <p class="muted">Select a lead to see the record and how it maps to each CRM.</p></div>
+</section>
+
+<section id="t-plat" class="hide">
+  <div class="grid g2">
+    <div class="card"><h2>Architecture · where each layer lives in this build</h2>
+      <div class="layer"><b>Experience</b> · delivery console, client report, buyer chat<br><code>frontend/index.html</code></div>
+      <div class="layer"><b>Service</b> · client configuration, runs, approvals, reporting<br><code>backend/service/api.py · backend/config.py</code></div>
+      <div class="layer core"><b>Agents (LangGraph)</b> · monitoring, content and qualification graphs<br><code>backend/agents/</code></div>
+      <div class="layer"><b>Models</b> · gateway with per-task routing and rules fallback<br><code>backend/models/gateway.py</code></div>
+      <div class="layer"><b>Connectors</b> · answer engines, CRM adapters, publishing<br><code>backend/connectors/</code></div>
+      <div class="layer"><b>Data</b> · operational store, evidence, audit trail (in memory in this build)<br><code>backend/store/</code></div></div>
+    <div class="card"><h2>Model gateway · routing by task</h2>
+      <div class="tw"><table class="tbl" id="routes" style="width:100%"></table></div>
+      <p class="muted">A task runs on its preferred model when the model server has it, else on the selected model, else on rules.</p></div>
+    <div class="card"><h2>Agent models · open source, served on your own infrastructure</h2>
+      <div id="agentstat" style="margin-bottom:8px"></div>
+      <div class="tw"><table class="tbl" id="models" style="width:100%"></table></div></div>
+    <div class="card"><h2>Answer engines monitored</h2>
+      <div class="tw"><table class="tbl" id="engs" style="width:100%"></table></div></div>
+    <div class="card"><h2>CRM connector for this client</h2>
+      <div class="row"><select id="crm"></select><span class="badge b-sim">Dry run until sandbox credentials are set</span></div>
+      <p class="muted">Adapters: Salesforce, Microsoft Dynamics 365, Oracle CX Sales, HubSpot, Zoho. One lead object, mapped per CRM.</p>
+      <h2 style="margin-top:14px">Fit criteria</h2>
+      <div class="row"><label for="minstaff">Minimum staff</label><input type="number" id="minstaff" style="width:110px" min="0">
+        <button id="savecrit">Save</button></div>
+      <p id="crit" class="muted"></p></div>
+    <div class="card"><h2>LangGraph agents in this build</h2>
+      <b>Monitoring</b><div class="steps"><span>plan_probes</span><span>probe_engine ×6 in parallel</span><span>classify_answers</span><span>score</span><span>detect_changes</span></div>
+      <b>Content</b><div class="steps"><span>diagnose_gap</span><span>draft_brief</span><span>build_schema</span><span>plan_placements</span></div>
+      <b>Qualification</b><div class="steps"><span>extract</span><span>score_fit</span><span>ask_next | route_to_crm | screen_out</span></div></div>
+  </div>
+</section>
+</main>
+
+<aside id="drawer" aria-label="Cell detail"></aside>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const api=(u,b)=>fetch(u,b?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}:undefined).then(r=>r.json());
+let B, client, view="question", session, lastChanges=[], selLead=null, playing=false, sending=false;
+const C=()=>B.clients.find(c=>c.id===client);
+const engName=id=>B.engines.find(e=>e.id===id)?.name||id;
+
+async function boot(next){
+  const nb=await api("/api/bootstrap"); const want=next||client;
+  B=nb; client=B.clients.some(c=>c.id===want)?want:B.clients[0].id;
+  $("#client").innerHTML=B.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join(""); $("#client").value=client;
+  const live=B.engines.filter(e=>e.mode==="live").length;
+  $("#mode").className="badge "+(live?"b-live":"b-sim");
+  $("#mode").textContent=live?`${live} of ${B.engines.length} engines live`:"Demo data · simulated engine answers";
+  $("#q-persona").innerHTML=B.personas.map(p=>`<option>${esc(p)}</option>`).join(""); $("#q-stage").innerHTML=B.stages.map(p=>`<option>${esc(p)}</option>`).join("");
+  renderPlatform(); renderOnboarding(); await loadSoa(); newBuyer(); refreshTab();
+}
+
+/* ---------- share of answer ---------- */
+async function loadSoa(){
+  const d=await api(`/api/soa?client=${client}&view=${view}`);
+  lastChanges=d.changes||[];
+  $("#loop").innerHTML=d.loop.map((s,i)=>`<li class="${s.done?"done":""}"><b>${s.done?"✓":i+1}</b>${esc(s.name)}</li>`).join("");
+  $("#spread").textContent=`${d.samples} probes · ${d.runs} runs per cell · range across runs ${Math.round(Math.min(...d.by_run))}–${Math.round(Math.max(...d.by_run))}%`+(d.unprobed?` · ${d.unprobed} question(s) not probed yet`:"");
+  $("#wk").textContent="week "+d.week; $("#score").textContent=Math.round(d.score)+"%";
+  const dl=$("#delta"); dl.textContent=(d.delta>0?"+":"")+Math.round(d.delta)+" pts this week"; dl.className="delta "+(d.delta<0?"down":"up");
+  const t=d.trend,mn=Math.min(...t)-2,mx=Math.max(...t)+2,x=i=>6+i*(248/(t.length-1)),y=v=>54-(v-mn)/(mx-mn)*46;
+  $("#spark").innerHTML=`<polyline fill="none" stroke="#4338ca" stroke-width="2.5" stroke-linejoin="round" points="${t.map((v,i)=>x(i)+","+y(v)).join(" ")}"/><circle cx="${x(t.length-1)}" cy="${y(t.at(-1))}" r="4" fill="${d.delta<0?"#b91c1c":"#4338ca"}"/>`;
+  $("#run").disabled=!d.can_run; $("#run").textContent=d.can_run?"Run week "+d.next_week+" probe":"Probe running…";
+  $("#soa-title").textContent=C().name; $("#soa-sub").textContent=C().tagline;
+  $("#hint").textContent=d.aggregate?"Cells show the share of probes where the brand is named.":"A percentage is the share of that cell's probes that name the brand. Select any cell to see the answers and act on a gap.";
+  let h=`<tr><th class="l"></th>${d.columns.map(c=>`<th>${esc(c)}</th>`).join("")}</tr>`;
+  for(const r of d.rows){
+    h+=`<tr><td class="l">${esc(r.label)}${r.sub?`<small>${esc(r.sub)}</small>`:""}</td>`;
+    for(const c of r.cells){
+      const lost=lastChanges.some(x=>x.q===r.q&&x.engine===c.engine)&&c.status!=="named";
+      const lab=!c.total?(d.aggregate?"–":"new"):d.aggregate?c.pct+"%":(lost?"✕ "+c.pct+"%":c.named===c.total?"✓":c.named?c.pct+"%":c.cited?"cited":"–");
+      const tip=c.total?`Named in ${c.named} of ${c.total} probes (${d.runs} runs in each market)`:"Not probed yet. The next weekly run includes it.";
+      h+=r.q?`<td class="c click ${c.status}" tabindex="0" role="button" title="${tip}" aria-label="${esc(r.label)}, ${engName(c.engine)}: ${c.status}" data-q="${r.q}" data-e="${c.engine}" ${lost?'style="border:2px solid #b91c1c;color:#b91c1c"':""}>${lab}</td>`
+            :`<td class="c ${c.status}" title="${c.named} of ${c.total} probes named">${lab}</td>`;
+    }
+    h+="</tr>";
+  }
+  $("#grid").innerHTML=h;
+  $$("#grid td.click").forEach(td=>{const go=()=>openCell(td.dataset.q,td.dataset.e);td.onclick=go;td.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}});
+  let m="";
+  const open=lastChanges.filter(x=>!d.shipped.some(s=>s.engine===engName(x.engine)&&s.question===x.question));
+  for(const x of open) m+=`<div class="alert"><b>One answer dropped the brand.</b> "${esc(x.question)}" on ${engName(x.engine)} fell from ${x.before}% to ${x.now}% of ${x.samples} probes this week, more than run-to-run noise. Select the marked cell to generate the content change.</div>`;
+  $("#soa-sub").textContent=C().tagline+" · "+d.samples+" probes this week";
+  for(const s of d.shipped) m+=`<div class="good"><b>Content change shipped.</b> "${esc(s.question)}" on ${esc(s.engine)}: share of answer ${Math.round(s.before)}% → ${Math.round(s.after)}% on re-probe.</div>`;
+  $("#soa-msg").innerHTML=m;
+}
+$("#views").onclick=e=>{const b=e.target.closest("button");if(!b)return;view=b.dataset.v;$$("#views button").forEach(x=>x.classList.toggle("on",x===b));loadSoa()};
+$("#run").onclick=async()=>{
+  $("#run").disabled=true; const tr=$("#trace"); tr.innerHTML=""; const add=h=>{tr.innerHTML+=h;tr.scrollTop=tr.scrollHeight};
+  try{
+    const res=await fetch("/api/run/stream",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({client})});
+    if(!res.ok){add(`<div>${esc((await res.json()).detail||"The run could not start.")}</div>`);return}
+    const rd=res.body.getReader(), dec=new TextDecoder(); let buf="";
+    for(;;){
+      const {done,value}=await rd.read(); if(done)break; buf+=dec.decode(value,{stream:true});
+      for(let i;(i=buf.indexOf("\n\n"))>=0;){
+        const line=buf.slice(0,i); buf=buf.slice(i+2); if(!line.startsWith("data: "))continue;
+        const d=JSON.parse(line.slice(6));
+        if(d.cancelled) add("<div>Run cancelled: the demo was reset while it was in progress.</div>");
+        else if(d.done){lastChanges=d.changes;add(`<div>✔ run complete · ${d.summary.live} live, ${d.summary.probes-d.summary.live} simulated</div>`)}
+        else add(`<div><span class="n">${esc(d.node)}</span> ${esc(d.text)}</div>`);
+      }
+    }
+  }catch(err){add("<div>The stream ended before the run finished.</div>")}
+  finally{loadSoa()}
+};
+
+async function openCell(q,e){
+  const dr=$("#drawer"); dr.classList.add("open"); dr.innerHTML="Loading…";
+  const d=await api(`/api/cell?client=${client}&q=${q}&engine=${e}`);
+  if(d.detail){dr.innerHTML=`<div class="row"><h3>Not available</h3><div class="sp"></div><button id="dx">Close</button></div><p class="muted">${esc(d.detail)}. It may have been removed from the question list.</p>`;$("#dx").onclick=()=>dr.classList.remove("open");return}
+  const gap=d.probes.some(p=>p.status!=="named");
+  dr.innerHTML=`<div class="row"><h3>${esc(d.engine)}</h3><div class="sp"></div><button id="dx">Close</button></div>
+   <div style="font-weight:600">${esc(d.question.text)}</div><div class="muted">${esc(d.question.persona)} · ${esc(d.question.stage)}</div>
+   <div class="steps plain" style="margin:10px 0">${[...new Set(d.probes.map(p=>p.market))].map(m=>{const g=d.probes.filter(p=>p.market===m);return `<span>${esc(m)}: named in ${g.filter(p=>p.status==="named").length} of ${g.length} runs</span>`}).join("")}</div>
+   ${d.probes.slice().sort((a,b)=>a.market.localeCompare(b.market)||a.run-b.run).map(p=>`<div class="ans"><div class="row"><b>${esc(p.market)}</b><span class="badge b-neu">run ${p.run+1}</span><span class="badge ${p.status==="named"?"b-live":p.status==="cited"?"b-neu":"b-bad"}">${p.status}${p.rank?" · rank "+p.rank:""}</span><span class="badge ${p.mode==="live"?"b-live":"b-sim"}">${p.mode}</span></div>${esc(p.text)}<div class="src">Sources: ${esc((p.citations||[]).join(", ")||"none returned")}</div></div>`).join("")}
+   <div id="briefbox"></div>`;
+  $("#dx").onclick=()=>dr.classList.remove("open");
+  const H=t=>`<h2 style="font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin-top:16px">${t}</h2>`;
+  const draw=b=>{
+    if(b&&b.detail){$("#briefbox").innerHTML=`<div class="alert">${esc(b.detail)}</div>`;return}
+    if(!b&&!d.probes.length){$("#briefbox").innerHTML=`<div class="muted">This question has not been probed yet. Run the weekly probe to collect its answers.</div>`;return}
+    if(!b){$("#briefbox").innerHTML=gap?`<button class="pri" id="mkbrief">Generate content brief</button>`:`<div class="good">The brand is named in every market for this cell.</div>`;
+      if(gap)$("#mkbrief").onclick=async()=>{$("#briefbox").innerHTML="Content agent working…";draw(await api("/api/brief",{client,q,engine:e}));loadSoa()};return}
+    let act="";
+    if(b.status==="draft") act=`<div class="row"><input type="text" id="reviewer" value="MARS reviewer" aria-label="Reviewer name"><button class="pri" id="approve">Approve brief</button></div><div class="muted" style="margin-top:6px">Nothing is published until a reviewer approves.</div>`;
+    if(b.status==="approved") act=`<div class="good">Approved by ${esc(b.approved_by)} at ${esc(b.approved_at)}.</div><button class="pri" id="ship">Publish and re-probe</button>`;
+    if(b.status==="shipped") act=`<div class="alert"><b>Published, not yet verified.</b> ${b.reprobe?`The re-probe found the brand named in ${b.reprobe.named} of ${b.reprobe.total} answers.`:"The re-probe has not completed."} Engines can take days to weeks to reflect a change.</div><button class="pri" id="ship">Re-probe again</button><div class="muted">Publishing: ${esc(b.publish?.mode)}. ${esc(b.publish?.detail)}.</div>`;
+    if(b.status==="verified") act=`<div class="good"><b>Back in the answer.</b> Approved by ${esc(b.approved_by)}. Share of answer ${Math.round(b.before)}% → ${Math.round(b.after)}%.${b.simulated?" Re-probe is simulated in demo mode; live engines take days to weeks to reflect a change.":""}</div><div class="muted">Publishing: ${esc(b.publish.mode)}. ${esc(b.publish.detail)}.</div>`;
+    $("#briefbox").innerHTML=`${H("Content agent · brief "+esc(b.id)+" · "+esc(b.status))}
+     <div class="steps">${b.trace.map(n=>`<span>${n}</span>`).join("")}</div>
+     <div class="alert" style="margin-top:8px"><b>Diagnosis.</b> ${esc(b.diagnosis.finding)} Competitors named: ${esc(b.diagnosis.competitors_named.join(", ")||"none")}.</div>
+     <b>Answer-first page</b> <span class="muted">${esc(b.brief.page)}</span>
+     <div class="ans">${esc(b.brief.answer_first)}</div>
+     <b>FAQ</b>${b.brief.faqs.map(f=>`<div class="ans"><b>${esc(f.q)}</b>\n${esc(f.a)}</div>`).join("")}
+     <b>Schema markup</b><pre>${esc(JSON.stringify(b.schema,null,2))}</pre>
+     <b>Placement plan</b>${b.placements.map(p=>`<div class="ans"><b>${esc(p.where)}</b>\n${esc(p.action)}</div>`).join("")}
+     <div class="muted" style="margin:8px 0">Drafted by: ${esc(b.drafted_by)}.</div>${act}`;
+    if(b.status==="draft")$("#approve").onclick=async()=>{draw(await api("/api/brief/approve",{client,id:b.id,reviewer:$("#reviewer").value.trim()}));loadSoa()};
+    if(b.status==="approved"||b.status==="shipped")$("#ship").onclick=async()=>{$("#ship").disabled=true;const r=await api("/api/ship",{client,id:b.id});
+      if(r.detail){$("#briefbox").insertAdjacentHTML("beforeend",`<div class="alert">${esc(r.detail)}</div>`)}else draw(r);loadSoa()};
+  };
+  draw(d.brief);
+}
+
+/* ---------- questions ---------- */
+async function loadQuestions(){
+  const Q=await api("/api/questions?client="+client);
+  $("#q-sub").textContent=`${Q.length} priority questions for ${C().name}, each probed on ${B.engines.length} engines in ${B.markets.length} markets.`;
+  $("#qtable").innerHTML=`<tr><th>Question</th><th>Persona</th><th>Stage</th><th></th></tr>`+Q.map(q=>`<tr><td>${esc(q.text)}${q.probed?"":' <span class="badge b-sim">not probed yet</span>'}</td><td>${esc(q.persona)}</td><td>${esc(q.stage)}</td><td><button data-id="${esc(q.id)}" aria-label="Remove question: ${esc(q.short)}">Remove</button></td></tr>`).join("");
+  $$("#qtable button").forEach(b=>b.onclick=async()=>{const r=await api("/api/questions/delete",{client,id:b.dataset.id});$("#q-msg").textContent=r.detail||"";await boot()});
+}
+$("#qform").onsubmit=async e=>{e.preventDefault();
+  const r=await api("/api/questions",{client,text:$("#q-text").value,persona:$("#q-persona").value,stage:$("#q-stage").value});
+  if(r.detail){$("#q-msg").textContent=r.detail;return}
+  $("#q-text").value="";$("#q-msg").textContent="Added. It is probed in the next weekly run; until then its cells read 'new'.";await boot()};
+
+/* ---------- content actions ---------- */
+async function loadBriefs(){
+  const L=await api("/api/briefs?client="+client);
+  const tag={draft:"b-sim",approved:"b-neu",shipped:"b-neu",verified:"b-live"}, lab={draft:"Draft · awaiting approval",approved:"Approved · ready to publish",shipped:"Published · not yet verified",verified:"Published · re-probe confirmed"};
+  $("#btable").innerHTML=L.length?`<tr><th>Brief</th><th>Question</th><th>Engine</th><th>Status</th><th>Reviewer</th><th>Result</th><th></th></tr>`+L.map(b=>`<tr><td>${esc(b.id)}</td><td>${esc(b.question)}</td><td>${esc(b.engine_name)}</td><td><span class="badge ${tag[b.status]}">${lab[b.status]}</span></td><td>${esc(b.approved_by||"")}</td><td>${b.after!=null?Math.round(b.before)+"% → "+Math.round(b.after)+"%":""}</td><td><button data-q="${b.q}" data-e="${b.engine}">Open</button></td></tr>`).join("")
+    :`<tr><td class="muted">No briefs yet. Run the weekly probe, then select a gap on the share-of-answer grid.</td></tr>`;
+  $$("#btable button").forEach(x=>x.onclick=()=>openCell(x.dataset.q,x.dataset.e));
+}
+
+/* ---------- onboarding ---------- */
+const lines=id=>$(id).value.split("\n").map(x=>x.trim()).filter(Boolean);
+function renderOnboarding(){
+  $("#o-vert").innerHTML=B.verticals.map(v=>`<label style="display:inline-flex;gap:5px;font-weight:400;color:var(--ink);font-size:13px"><input type="checkbox" value="${esc(v)}">${esc(v)}</label>`).join("");
+  $("#o-scope").innerHTML=B.scopes.map(v=>`<label style="display:inline-flex;gap:5px;font-weight:400;color:var(--ink);font-size:13px"><input type="checkbox" value="${esc(v)}">${esc(v)}</label>`).join("");
+  $("#o-crm").innerHTML=B.crms.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  $("#o-list").innerHTML=B.clients.map(c=>`<div class="layer"><b>${esc(c.name)}</b><br><span class="muted">${esc(c.tagline)}</span></div>`).join("");
+}
+$("#oform").onsubmit=async e=>{e.preventDefault();
+  const picked=id=>$$(id+" input:checked").map(x=>x.value);
+  const r=await api("/api/clients",{name:$("#o-name").value,domain:$("#o-domain").value,competitors:lines("#o-comp"),proof_points:lines("#o-proof"),questions:lines("#o-qs"),min_staff:+$("#o-staff").value,verticals:picked("#o-vert"),scopes:picked("#o-scope"),crm:$("#o-crm").value});
+  if(!r.id){$("#o-msg").textContent=r.detail||"Could not create the client.";return}
+  e.target.reset();lastChanges=[];selLead=null;await boot(r.id);loadLeads();
+  $("#o-msg").textContent="Created. It is now the selected client; open tab 2 to run its first probe."};
+
+/* ---------- reports and audit ---------- */
+async function loadReport(){
+  const [r,a]=await Promise.all([api("/api/report?client="+client),api("/api/audit?client="+client)]);
+  const bars=L=>L.map(x=>`<tr><td>${esc(x.name)}</td><td style="width:55%"><div class="bar"><i style="width:${x.pct}%"></i></div></td><td>${x.pct}%</td></tr>`).join("");
+  $("#report").innerHTML=`<h3 class="t">${esc(r.client)} · week ${r.week}</h3>
+   <div><span class="kpi">${Math.round(r.score)}%</span><span class="delta ${r.delta<0?"down":"up"}">${r.delta>0?"+":""}${r.delta} pts on last week</span></div>
+   <p class="muted">Share of answer: named in ${r.named} of ${r.probes} probes (${r.runs} runs per cell; range across runs ${Math.round(Math.min(...r.by_run))}–${Math.round(Math.max(...r.by_run))}%). Cited but not named in ${r.cited}; absent in ${r.absent}.</p>
+   <b>By AI engine</b><table class="tbl" style="width:100%">${bars(r.by_engine)}</table>
+   <b style="display:block;margin-top:12px">By market</b><table class="tbl" style="width:100%">${bars(r.by_market)}</table>
+   <b style="display:block;margin-top:12px">Losses this week</b>${r.losses.length?r.losses.map(x=>`<div class="ans">${esc(x.question)} on ${engName(x.engine)}: named rate ${x.before}% → ${x.now}% over ${x.samples} probes</div>`).join(""):`<p class="muted">None flagged.</p>`}
+   <b>Content actions</b>${r.actions.length?r.actions.map(x=>`<div class="ans">${esc(x.question)} on ${esc(x.engine)}: ${esc(x.status)}${x.after!=null?` · ${Math.round(x.before)}% → ${Math.round(x.after)}%`:""}</div>`).join(""):`<p class="muted">None yet.</p>`}
+   <b>Nearest opportunities</b><p class="muted">${r.near_total} question and engine pairs cite the brand's site without naming the brand.${r.near.length?" For example: "+r.near.slice(0,3).map(x=>esc(x.question)+" on "+esc(x.engine)).join("; ")+".":""}</p>
+   <b>AI sales pipeline</b><p class="muted">${r.leads.qualified} lead(s) qualified and routed, ${r.leads.screened_out} screened out.</p>
+   <b>Method</b><p class="muted">${esc(r.method)}</p>`;
+  $("#audit").innerHTML=a.length?`<tr><th>Time</th><th>Layer</th><th>Actor</th><th>Action</th><th>Detail</th></tr>`+a.map(x=>`<tr><td>${x.at}</td><td>${esc(x.layer)}</td><td>${esc(x.actor)}</td><td>${esc(x.action)}</td><td class="muted">${esc(x.detail)}${x.model?" · "+esc(x.model):""}</td></tr>`).join(""):`<tr><td class="muted">No events yet for this client.</td></tr>`;
+}
+
+/* ---------- pipeline ---------- */
+function newBuyer(){
+  session="s"+Date.now(); const c=C();
+  $("#p-q").textContent="“"+c.sample_question+"”";
+  $("#p-ranks").innerHTML=`<div class="rank me">1 · ${esc(c.name)} ✓</div><div class="rank">2 · Competitor A</div><div class="rank">3 · Competitor B</div>`;
+  $("#chat").innerHTML=""; bubble("a",c.opening); renderFit({}); $("#outcome").innerHTML="";
+  $("#qtrace").innerHTML="<span>waiting</span>"; $("#qby").textContent="";
+}
+function bubble(w,t){const d=document.createElement("div");d.className="m "+w;d.textContent=t;$("#chat").append(d);$("#chat").scrollTop=1e6}
+function renderFit(fit,lead={}){
+  const cr=C().criteria, rows=[["Company size",lead.company_size!=null?lead.company_size+" staff":"min "+cr.min_staff],["Vertical",lead.vertical||cr.verticals.join(", ")||"any"],["Project scope",lead.project_scope||cr.scopes.join(", ")||"any"]];
+  $("#fits").innerHTML=rows.map(([k,v])=>`<div class="fit ${fit[k]===true?"pass":fit[k]===false?"fail":""}"><b>${k}</b><span>${esc(v)} ${fit[k]===true?"✓":fit[k]===false?"✕":""}</span></div>`).join("");
+}
+async function send(text){
+  if(sending)return; sending=true; $("#msg").disabled=true;   // one turn at a time
+  bubble("u",text); let r;
+  try{r=await api("/api/chat",{client,session,message:text,question_asked:C().sample_question})}
+  finally{sending=false; $("#msg").disabled=false}
+  if(r.detail){bubble("a","That message could not be processed: "+r.detail);return}
+  bubble("a",r.reply); renderFit(r.fit||{},r.lead||{});
+  $("#qtrace").innerHTML=(r.trace||[]).map(n=>`<span>${esc(n)}</span>`).join("")||"<span>closed</span>";
+  $("#qby").textContent=r.extracted_by?"Extraction: "+r.extracted_by:"";
+  if(r.outcome==="qualified") $("#outcome").innerHTML=`<div class="out q">AI-QUALIFIED LEAD<small>Routed to ${esc(r.crm.crm)} (${esc(r.crm.mode)}) · see tab 5</small></div>`;
+  if(r.outcome==="screened_out") $("#outcome").innerHTML=`<div class="out s">SCREENED OUT<small>Outside the client's criteria. No sales time spent.</small></div>`;
+  if(r.outcome==="delivery_failed") $("#outcome").innerHTML=`<div class="out s">CRM PUSH FAILED<small>${esc(r.crm.crm)} did not accept the lead (${esc(r.crm.detail)}). Not recorded as routed; send another message to retry.</small></div>`;
+  if(r.outcome==="qualified"||r.outcome==="screened_out") loadLeads();
+}
+$("#chatf").onsubmit=e=>{e.preventDefault();const t=$("#msg").value.trim();if(!t||playing||sending)return;$("#msg").value="";send(t)};
+$("#newbuyer").onclick=newBuyer;
+const SCRIPTS={
+ northfield:{q:["Line 3 retrofit stalled at commissioning.","We're a food manufacturer with 240 staff.","We need it live by Q2.","I'm Dana Reyes from Harbor Foods, dana.reyes@harborfoods.example"],
+             s:["Our kitchen line needs a retrofit.","We're a 12 person restaurant."]},
+ mars:{q:["We want agentic AI to triage claims and draft responses.","We're an insurance company with 4,200 employees.","Pilot live within 4 months.","I'm Alex Morgan from Keystone Mutual, alex.morgan@keystonemutual.example"],
+       s:["I want an AI agent for my shop.","We're a retail store with 8 employees."]}};
+async function play(kind){ if(playing)return; playing=true; newBuyer();
+  const cr=C().criteria, gen={q:[`We need help with a ${cr.scopes[0]||"new"} project.`,`We are a ${cr.verticals[0]||"manufacturing"} company with ${Math.max(cr.min_staff*2,50)} staff.`,"We need it live within 3 months.","I'm Sam Lee from Example Co, sam.lee@example.com"],
+    s:[`We need help with a ${cr.scopes[0]||"new"} project.`,`We are a ${cr.verticals[0]||"manufacturing"} company with ${Math.max(Math.floor(cr.min_staff/10),1)} staff.`]};
+  for(const line of (SCRIPTS[client]||gen)[kind]){ await new Promise(r=>setTimeout(r,900)); await send(line); if($("#outcome").innerHTML) break; }
+  playing=false; }
+$("#play-q").onclick=()=>play("q"); $("#play-s").onclick=()=>play("s");
+
+/* ---------- leads ---------- */
+async function loadLeads(){
+  const L=await api("/api/leads?client="+client);
+  if(!L.length){$("#leadlist").innerHTML="No leads yet. Run a buyer through the pipeline tab.";$("#leadcard").innerHTML=`<h3 class="t">Qualified. Routed. Ready for the sales team.</h3><p class="muted">Select a lead to see the record and how it maps to each CRM.</p>`;return}
+  if(!L.some(l=>l.id===selLead)) selLead=L[0].id;
+  $("#leadlist").innerHTML=L.map(l=>`<button class="lead ${l.id===selLead?"on":""}" data-id="${esc(l.id)}"><b>${esc(l.lead.company||l.lead.vertical||"Unknown company")}</b> <span class="badge ${l.outcome==="qualified"?"b-live":"b-bad"}">${l.outcome==="qualified"?"AI-qualified":"Screened out"}</span><br><span class="muted">${esc(l.lead.problem||"")} · ${esc(l.at)}</span></button>`).join("");
+  $$("#leadlist .lead").forEach(b=>b.onclick=()=>{selLead=b.dataset.id;loadLeads()});
+  const l=L.find(x=>x.id===selLead), d=l.lead, fit=Object.entries(d.fit||{}).map(([k,v])=>(v?"✓ ":"✕ ")+k).join("   ");
+  let h=`<div class="row"><h3 class="t">${esc(d.company||"New lead")}</h3><span class="badge ${l.outcome==="qualified"?"b-live":"b-bad"}">${l.outcome==="qualified"?"AI-qualified":"Screened out · not sent to CRM"}</span></div>
+   <dl style="margin-top:10px"><dt>Source</dt><dd>${esc(d.source)} · ${esc(d.engine)}</dd><dt>Question asked</dt><dd>“${esc(d.question_asked)}”</dd>
+   <dt>Persona</dt><dd>${esc(d.persona)}</dd><dt>Contact</dt><dd>${esc(d.name||"n/a")} ${d.email?"· "+esc(d.email):""}</dd>
+   <dt>Project</dt><dd>${esc(d.problem||"")}${d.timeline?" · live by "+esc(d.timeline):""}</dd>
+   <dt>Company</dt><dd>${d.company_size??"?"} staff · ${esc(d.vertical||"?")}</dd><dt>Fit</dt><dd>${esc(fit)}</dd>
+   <dt>Question trail</dt><dd><div class="steps" style="margin:0">${d.trail.map(t=>`<span>${t}</span>`).join("")}</div></dd></dl>`;
+  if(l.outcome==="qualified"){
+    const pv=await api("/api/crm/preview",{lead:d}); const cur=C().crm;
+    h+=`<h2 style="margin-top:18px">The same lead, mapped to each CRM</h2><div class="tabs" id="crmtabs">${Object.entries(pv).map(([id,v])=>`<button data-id="${id}" class="${id===cur?"on":""}">${esc(v.name)}${id===cur?" · selected":""}</button>`).join("")}</div><div id="crmpv"></div>
+        <div class="muted">Push mode: ${esc(l.crm.mode)}. ${esc(l.crm.detail||"")}. Field mapping is confirmed against the client's CRM org during onboarding.</div>`;
+    $("#leadcard").innerHTML=h;
+    const show=id=>{$$("#crmtabs button").forEach(b=>b.classList.toggle("on",b.dataset.id===id));$("#crmpv").innerHTML=`<pre>${esc(pv[id].endpoint)}\n\n${esc(JSON.stringify(pv[id].payload,null,2))}</pre>`};
+    $$("#crmtabs button").forEach(b=>b.onclick=()=>show(b.dataset.id)); show(cur);
+  } else $("#leadcard").innerHTML=h;
+}
+
+/* ---------- platform ---------- */
+function renderPlatform(){
+  const a=B.agent;
+  $("#agentstat").innerHTML=a.live?`<span class="badge b-live">Connected</span> ${esc(a.model)} at ${esc(a.base_url)}`
+    :`<span class="badge b-sim">Rules fallback active</span> <span class="muted">${a.reachable?"Model "+esc(a.model)+" is not pulled on":"No model server reachable at"} ${esc(a.base_url)}</span>`;
+  $("#models").innerHTML=`<tr><th>Model</th><th>Family</th><th>Licence</th><th>Used for</th><th></th></tr>`+B.agent_models.map(m=>`<tr><td><b>${esc(m.id)}</b></td><td>${esc(m.family)} · ${esc(m.vendor)}</td><td>${esc(m.licence)}</td><td>${esc(m.use)}</td><td><button data-m="${m.id}" ${m.id===a.model?"disabled":""}>${m.id===a.model?"Selected":"Select"}</button></td></tr>`).join("");
+  $$("#models button").forEach(b=>b.onclick=async()=>{const r=await api("/api/settings",{client,agent_model:b.dataset.m});B.agent=r.agent;B.routes=r.routes;renderPlatform()});
+  $("#engs").innerHTML=`<tr><th>Engine</th><th>Access</th><th>Status</th><th>Note</th></tr>`+B.engines.map(e=>`<tr><td><b>${esc(e.name)}</b></td><td>${esc(e.access)}</td><td><span class="badge ${e.mode==="live"?"b-live":"b-sim"}">${e.mode}</span></td><td class="muted">${esc(e.note||(e.mode==="live"?"API key found":"Set the API key to probe live"))}</td></tr>`).join("");
+  $("#routes").innerHTML=`<tr><th>Task</th><th>Preferred model</th><th>Running on</th></tr>`+B.routes.map(r=>`<tr><td><b>${esc(r.task)}</b></td><td>${esc(r.preferred)}</td><td><span class="badge ${r.using==="rules fallback"?"b-sim":"b-live"}">${esc(r.using)}</span></td></tr>`).join("");
+  $("#crm").innerHTML=B.crms.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join(""); $("#crm").value=C().crm;
+  const cr=C().criteria; $("#minstaff").value=cr.min_staff; $("#crit").textContent=`Verticals: ${cr.verticals.join(", ")||"any"}. Scopes: ${cr.scopes.join(", ")||"any"}.`;
+}
+$("#crm").onchange=async e=>{C().crm=e.target.value;await api("/api/settings",{client,crm:e.target.value});loadLeads()};
+$("#savecrit").onclick=async()=>{const v=+$("#minstaff").value;C().criteria.min_staff=v;await api("/api/settings",{client,criteria:{min_staff:v}});renderFit({})};
+
+/* ---------- shell ---------- */
+let tab="soa";
+function refreshTab(){({q:loadQuestions,content:loadBriefs,leads:loadLeads,rep:loadReport}[tab]||(()=>{}))()}
+$("#nav").onclick=e=>{const b=e.target.closest("button");if(!b)return;$$("#nav button").forEach(x=>x.classList.toggle("on",x===b));tab=b.dataset.t;
+  ["q","soa","content","pipe","leads","onb","rep","plat"].forEach(t=>$("#t-"+t).classList.toggle("hide",t!==tab)); refreshTab()};
+$("#client").onchange=e=>{client=e.target.value;lastChanges=[];selLead=null;$("#drawer").classList.remove("open");$("#trace").textContent="Idle. Run the weekly probe to watch the LangGraph agent work.";renderPlatform();loadSoa();newBuyer();loadLeads();refreshTab()};
+$("#reset").onclick=async()=>{await api("/api/reset",{});lastChanges=[];selLead=null;$("#drawer").classList.remove("open");$("#trace").textContent="Idle. Run the weekly probe to watch the LangGraph agent work.";await boot();loadLeads()};
+boot();
+</script>
+</body>
+</html>
