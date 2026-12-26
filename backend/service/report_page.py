@@ -148,6 +148,7 @@ button:disabled,input:disabled{{opacity:.5}}
 const C={cfg}, log=document.getElementById("log"), t=document.getElementById("t"), f=document.getElementById("f");
 const sid=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 // Where the visitor came from, as the embedding page passed it (?ref=, ?utm_source=) or as this page saw it.
+// The server records these as reported by the browser and unverified: they are evidence, not proof.
 const qs=new URLSearchParams(location.search), ref=qs.get("ref")||document.referrer||"", utm=qs.get("utm_source")||"";
 const visit={{utm_medium:qs.get("utm_medium")||"",utm_campaign:qs.get("utm_campaign")||"",landing:qs.get("page")||""}};
 function say(w,x){{const d=document.createElement("div");d.className="m "+w;d.textContent=x;log.append(d);log.scrollTop=1e6}}

@@ -79,7 +79,8 @@ def build_payload(crm_id, lead, custom=None):
         return {"Name": f"AI-qualified: {company}", "PrimaryContactFirstName": first,
                 "PrimaryContactLastName": last, "PrimaryContactEmailAddress": lead.get("email"),
                 "CustomerPartyName": company, "Rank": "HOT",
-                "ChannelType": "AI_SEARCH" if lead_source(lead).startswith("AI") else "WEB",
+                # From the attribution basis, not the label: a console demo is not an AI search referral.
+                "ChannelType": "AI_SEARCH" if (lead.get("attribution") or {}).get("basis") in ("observed", "self-reported") else "WEB",
                 "Description": desc}
     if crm_id == "hubspot":
         props = {"firstname": first, "lastname": last, "email": lead.get("email"), "company": company,

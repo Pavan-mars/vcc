@@ -37,22 +37,56 @@ AI_ENGINES = {"ChatGPT": ["chatgpt", "chat gpt", "openai"], "Perplexity": ["perp
 AI_HOSTS = {"chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "perplexity.ai": "Perplexity",
             "gemini.google.com": "Gemini", "copilot.microsoft.com": "Copilot", "claude.ai": "Claude"}
 ROUTE_FIELDS = ("region", "vertical", "project_scope")
+UNKNOWN_REGION = "Not recognised"
 
 
 def engine_from_host(value):
-    """The AI engine a referrer address or a utm_source value points at, if any."""
+    """The AI engine a referrer address points at, if any."""
     host = re.sub(r"^[a-z]+://", "", str(value or "").strip().lower()).split("/")[0].split("?")[0]
     host = host[4:] if host.startswith("www.") else host
     return next((name for h, name in AI_HOSTS.items() if host == h or host.endswith("." + h)), None)
 
 
+AI_SOURCE_LABELS = {"chatgpt": "ChatGPT", "openai": "ChatGPT", "perplexity": "Perplexity", "gemini": "Gemini",
+                    "copilot": "Copilot", "claude": "Claude"}
+
+
+def engine_from_source(value):
+    """The AI engine a utm_source value names: an engine's host, or the short label engines and
+    marketers use for it (chatgpt, perplexity). The whole value must match, not part of it."""
+    label = str(value or "").strip().lower()
+    return engine_from_host(label) or AI_SOURCE_LABELS.get(label)
+
+
+_FOUND = r"(?:found|heard|came|come|saw|seen|discovered|learned|learnt|got)"
+_SAID = r"(?:recommended|recommends|suggested|suggests|mentioned|mentions|told|pointed|listed|named|sent|led|referred|said|brought)"
+_ASKED = r"(?:asked|asking|searched|searching|queried|prompted)"
+_GAP = r"(?:[^\w.!?]+\w+){0,6}?[^\w.!?]+"   # a few words, inside one sentence
+
+
 def self_reported(text):
-    """The engine a buyer says they used. Only their own words count, and only with a verb that
-    says how they found the client, so a question about ChatGPT is not taken as a referral."""
-    low = text.lower()
-    if not re.search(r"\b(found|heard|recommended|suggested|mentioned|asked|came|via|through|told|saw|pointed)\b", low):
-        return None
-    return next((name for name, words in AI_ENGINES.items() if any(w in low for w in words)), None)
+    """The engine a buyer says they found the client through. The words must tie the finding to
+    the engine ("found you through ChatGPT", "Perplexity suggested you", "asked Gemini"): an engine
+    named elsewhere in a message that also has a finding verb is not a referral."""
+    low = " " + text.lower() + " "
+    for name, words in AI_ENGINES.items():
+        engine = "(?:" + "|".join(re.escape(w).replace(r"\ ", r"\s+") for w in words) + r")\b"
+        patterns = (
+            rf"\b{_FOUND}\b{_GAP}(?:via|through|from|on|in|using|by\s+asking)\s+(?:the\s+|an?\s+)?{engine}",
+            rf"\b{engine}(?:[^\w.!?]+\w+){{0,2}}?[^\w.!?]+{_SAID}\b",
+            rf"\b{_SAID}\b{_GAP}by\s+{engine}",
+            rf"\b{_ASKED}\s+(?:on\s+|in\s+|with\s+)?{engine}",
+            rf"\b(?:via|through)\s+{engine}",
+        )
+        if any(re.search(p, low) for p in patterns):
+            return name
+    return None
+
+
+def needs_region(client):
+    """True when the client's fit rules or routing depend on where the buyer is."""
+    return bool((client["criteria"].get("regions") or [])
+                or any(r["field"] == "region" for r in (client.get("routing") or {}).get("rules") or []))
 
 
 def assign(client, lead):
@@ -154,8 +188,13 @@ def extract(state):
                  if k not in ("vertical", "project_scope", "region") or not lead.get(k)}
     if "problem" not in lead and "problem" not in found and len(text.split()) >= 3:
         found["problem"] = text.strip()
-    if "region" not in found and "region" not in lead:   # the model may leave out what the rules can read
+    if "region" not in found and not lead.get("region"):   # the model may leave out what the rules can read
         found.update({k: v for k, v in _rules_extract(text).items() if k == "region"})
+    if lead.get("region_asked") and not lead.get("region") and "region" not in found:
+        # The buyer was asked and the answer is not a region the agent knows. It is recorded as
+        # unrecognised and the conversation moves on: a reply the agent could not read must never
+        # screen a buyer out or hold them in a loop.
+        found["region"] = UNKNOWN_REGION
     lead.update(found)
     # Where the buyer found the client. A referrer seen by the page outranks what the buyer says;
     # with neither, the lead is a website chat and is not presented as an AI referral.
@@ -204,8 +243,12 @@ def score_fit(state):
     if rival:
         out.append(f"Works for a listed competitor ({rival})")
     regions = crit.get("regions") or []
-    if regions and lead.get("region") and lead["region"] not in regions:
+    # Only a region the agent recognised can disqualify; an unrecognised answer goes to sales.
+    if regions and lead.get("region") in REGION_WORDS and lead["region"] not in regions:
         out.append(f"Outside the regions served ({lead['region']})")
+    if regions and lead.get("region") == UNKNOWN_REGION:
+        why.append({"criterion": "Region", "value": "not recognised from the buyer's answer",
+                    "required": "one of: " + ", ".join(regions), "passed": None})
     return {"fit": fit, "lead": {**lead, "rationale": why, "disqualifiers": out}}
 
 
@@ -214,6 +257,8 @@ def decide(state):
     if lead.get("disqualifiers") or any(v is False for v in fit.values()):
         return "screen_out"
     needed = ["problem", "company_size", "vertical", "project_scope", "timeline", "email", "name", "company"]
+    if needs_region(CLIENTS[state["client_id"]]):
+        needed.append("region")
     return "ask_next" if any(not lead.get(k) for k in needed) else "route_to_crm"
 
 
@@ -228,6 +273,11 @@ def _grounded(written, client, message, question):
 
 def ask_next(state):
     lead = state["lead"]
+    # Asked once, after the project is understood, when the client's fit rules or routing need it.
+    asks_region = (needs_region(CLIENTS[state["client_id"]]) and not lead.get("region")
+                   and all(lead.get(k) for k in ("problem", "project_scope", "company_size", "vertical", "timeline")))
+    if asks_region:
+        lead = {**lead, "region_asked": True}
     if not lead.get("problem"):
         reply = "What are you trying to fix?"
     elif not lead.get("project_scope"):
@@ -236,6 +286,8 @@ def ask_next(state):
         reply = "Thanks. Roughly how many staff do you have, and which industry are you in?"
     elif not lead.get("timeline"):
         reply = "And when do you need this live?"
+    elif asks_region:
+        reply = "Which country or region is the site in?"
     else:
         reply = "That sounds like a fit. Who should our team contact? A name, company and work email is enough."
         if (lead.get("attribution") or {}).get("basis") == "none":
@@ -249,8 +301,8 @@ def ask_next(state):
         "commitments that are not in those facts. Then ask exactly this, in your own words: " + reply,
         state["message"], task="converse", timeout=30)
     if written and written.strip() and _grounded(written, client, state["message"], reply):
-        return {"reply": written.strip()[:700], "outcome": "asking", "replied_by": llm.model_for("converse")}
-    return {"reply": reply, "outcome": "asking",
+        return {"reply": written.strip()[:700], "outcome": "asking", "lead": lead, "replied_by": llm.model_for("converse")}
+    return {"reply": reply, "outcome": "asking", "lead": lead,
             "replied_by": "rules (model reply rejected: unsupported claim)" if written else "rules"}
 
 

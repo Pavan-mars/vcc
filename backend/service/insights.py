@@ -169,7 +169,8 @@ def pipeline(client, leads, conversations, sla_hours=24):
             "sla": {"hours": sla_hours, "overdue": late},
             "sales": {"answered": len(answered), "accepted": len(accepted),
                       "acceptance_rate": _pct(len(accepted), len(answered)), "won": len(won),
-                      "won_value": sum(s.get("value") or deal["avg_value"] for s in won),
+                      # The average stands in only for a deal with no recorded value; a recorded zero is a zero.
+                      "won_value": sum(deal["avg_value"] if s.get("value") is None else s["value"] for s in won),
                       "rejected_reasons": sorted({s["reason"] for s in answered
                                                   if s["status"] == "rejected" and s.get("reason")})},
             "by_engine": [{"engine": k, "leads": v} for k, v in sorted(by_engine.items(), key=lambda kv: -kv[1])],

@@ -16,6 +16,8 @@ import socket
 import ssl
 import time
 import urllib.robotparser
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
@@ -68,11 +70,18 @@ def clean_domain(value):
     return host[4:] if host.startswith("www.") else host
 
 
-def _public_ip(host):
+def _public_ip(host, wait=TIMEOUT):
+    """The address to connect to. The lookup runs on a worker thread so it can be given up on:
+    the system resolver takes no timeout of its own."""
+    pool = ThreadPoolExecutor(max_workers=1)
     try:
-        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+        infos = pool.submit(socket.getaddrinfo, host, None, proto=socket.IPPROTO_TCP).result(timeout=max(wait, 0.1))
+    except FutureTimeout as exc:
+        raise Blocked(f"{host} took too long to resolve") from exc
     except OSError as exc:
         raise Blocked(f"{host} does not resolve") from exc
+    finally:
+        pool.shutdown(wait=False)
     ips = [i[4][0] for i in infos]
     if not ips or not all(ipaddress.ip_address(ip.split("%")[0]).is_global for ip in ips):
         raise Blocked(f"{host} does not resolve to a public address")
@@ -82,37 +91,77 @@ def _public_ip(host):
 class Fetcher:
     def __init__(self, domain):
         self.domain, self.count, self.started = domain, 0, time.time()
+        self.error = None   # why the last get() returned nothing, in words for the report
+
+    def left(self):
+        """Seconds of the check's time budget still unspent."""
+        return BUDGET - (time.time() - self.started)
 
     def allowed(self, url):
-        parts = urlsplit(url)
-        host = (parts.hostname or "").lower()
-        return (parts.scheme in ("http", "https") and parts.port in (None, 80, 443) and not parts.username
+        try:
+            parts = urlsplit(url)
+            host, port = (parts.hostname or "").lower(), parts.port
+        except ValueError:   # a malformed address (a bad port or bracketed host) is simply not followed
+            return False
+        return (parts.scheme in ("http", "https") and port in (None, 80, 443) and not parts.username
                 and (host == self.domain or host.endswith("." + self.domain)))
+
+    def _read(self, response):
+        """The body, read in pieces so the time budget is checked while a slow site trickles data."""
+        chunks, size = [], 0
+        while size <= MAX_BYTES:
+            if self.left() <= 0:
+                raise TimeoutError("time budget reached")
+            piece = response.read(min(16_384, MAX_BYTES + 1 - size))
+            if not piece:
+                break
+            chunks.append(piece)
+            size += len(piece)
+        return b"".join(chunks)[:MAX_BYTES]
 
     def get(self, url, hops=3):
         """One page, following redirects that stay on the client's domain. Returns a dict, or
-        None when the request could not be made."""
+        None when no answer was obtained; self.error then says why, so a caller can tell a
+        resource that is missing (an answer with a 404) from one that could not be reached."""
+        self.error = None
         for _ in range(hops + 1):
-            if not self.allowed(url) or self.count >= MAX_REQUESTS or time.time() - self.started > BUDGET:
+            if not self.allowed(url):
+                self.error = "the address is outside the client's domain"
+                return None
+            if self.count >= MAX_REQUESTS:
+                self.error = f"the check's limit of {MAX_REQUESTS} requests was reached"
+                return None
+            if self.left() <= 0:
+                self.error = f"the check's time budget of {BUDGET} seconds was reached"
                 return None
             self.count += 1
             parts = urlsplit(url)
             try:
-                ip = _public_ip(parts.hostname)
+                ip = _public_ip(parts.hostname, min(TIMEOUT, self.left()))
                 cls = _Https if parts.scheme == "https" else _Http
-                conn = cls(parts.hostname, ip, timeout=TIMEOUT)
+                # Each socket operation waits no longer than what is left of the budget.
+                conn = cls(parts.hostname, ip, timeout=max(min(TIMEOUT, self.left()), 0.1))
                 try:
                     conn.request("GET", (parts.path or "/") + ("?" + parts.query if parts.query else ""),
                                  headers={"User-Agent": AGENT, "Accept": "text/html,*/*;q=0.8"})
                     r = conn.getresponse()
-                    body = r.read(MAX_BYTES + 1)[:MAX_BYTES]
+                    body = self._read(r)
                     headers = {k.lower(): v for k, v in r.getheaders()}
                 finally:
                     conn.close()
-            except (Blocked, OSError, http.client.HTTPException, ValueError):
+            except Blocked as exc:
+                self.error = str(exc)
+                return None
+            except (OSError, http.client.HTTPException, ValueError) as exc:
+                slow = isinstance(exc, (TimeoutError, socket.timeout))
+                self.error = "the site did not answer in time" if slow else f"the request failed ({type(exc).__name__})"
                 return None
             if r.status in (301, 302, 303, 307, 308) and headers.get("location"):
-                url = urljoin(url, headers["location"])
+                try:
+                    url = urljoin(url, headers["location"])
+                except ValueError:
+                    self.error = "the site redirected to a malformed address"
+                    return None
                 continue
             charset = re.search(r"charset=([\w-]+)", headers.get("content-type", ""))
             try:
@@ -120,7 +169,16 @@ class Fetcher:
             except LookupError:
                 text = body.decode("utf-8", "replace")
             return {"url": url, "status": r.status, "headers": headers, "text": text}
+        self.error = "too many redirects"
         return None
+
+
+def _unreached(fid, area, title, fetch, url, pillar="Schema and markup"):
+    """A finding for something that could not be read. It is not a fault of the site's set-up: the
+    check has no answer either way, and says so."""
+    return finding(fid, area, title, "info",
+                   f"Not checked: {fetch.error or 'no answer was received'}. This says nothing about whether it exists.",
+                   "Run the check again; if it keeps failing, confirm the site answers automated requests.", url, pillar)
 
 
 class _Page(HTMLParser):
@@ -211,7 +269,10 @@ def finding(fid, area, title, status, detail, fix="", evidence="", pillar="Schem
 def _robots(fetch, base, out):
     r = fetch.get(base + "/robots.txt")
     sitemaps = []
-    if not r or r["status"] != 200 or "<html" in r["text"][:300].lower():
+    if not r:
+        out.append(_unreached("robots", "Crawler access", "robots.txt could not be read", fetch, base + "/robots.txt"))
+        return sitemaps
+    if r["status"] != 200 or "<html" in r["text"][:300].lower():
         out.append(finding("robots", "Crawler access", "robots.txt", "warn",
                            "No robots.txt was found, so every crawler is allowed by default.",
                            "Publish a robots.txt that names the sitemap, so the access policy is a decision and not an accident.",
@@ -240,10 +301,13 @@ def _robots(fetch, base, out):
 
 
 def _sitemap(fetch, base, listed, out):
-    urls, dates, seen = [], [], None
+    urls, dates, seen, unreached = [], [], None, None
     for target in (listed or [base + "/sitemap.xml"])[:2]:
         r = fetch.get(target)
-        if not r or r["status"] != 200:
+        if not r:
+            unreached = unreached or (target, fetch.error)
+            continue
+        if r["status"] != 200:
             continue
         seen = target
         locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", r["text"])
@@ -254,6 +318,10 @@ def _sitemap(fetch, base, listed, out):
         urls = [u for u in locs if fetch.allowed(u)]
         dates = [d for d in (_age_days(x) for x in re.findall(r"<lastmod>\s*([^<\s]+)\s*</lastmod>", r["text"])) if d is not None]
         break
+    if not seen and unreached:
+        fetch.error = unreached[1]
+        out.append(_unreached("sitemap", "Crawler access", "XML sitemap could not be read", fetch, unreached[0]))
+        return urls
     if not seen:
         out.append(finding("sitemap", "Crawler access", "XML sitemap", "warn", "No XML sitemap was found.",
                            "Publish a sitemap and name it in robots.txt, so new and changed pages are found.",
@@ -279,7 +347,7 @@ def _sitemap(fetch, base, listed, out):
 def _pick(urls, home):
     """A few pages worth reading: those a buyer's question is most likely to land on."""
     want = ("product", "service", "solution", "case", "about", "faq", "industr", "pricing")
-    def page(u):   # the same page whatever the scheme or a trailing slash
+    def page(u):   # the same page whatever the scheme or a trailing slash (callers pass only allowed URLs)
         parts = urlsplit(u)
         return ((parts.hostname or "").removeprefix("www."), parts.path.rstrip("/"))
     first = {}
@@ -296,7 +364,11 @@ def _page(fetch, url, out, pages, is_home=False):
     if not r:
         if is_home:
             out.append(finding("home", "Crawler access", "Home page reachable", "fail",
-                               "The home page could not be fetched.", "Check that the site answers over HTTPS without a login or a bot challenge.", url))
+                               f"The home page could not be fetched: {fetch.error or 'no answer was received'}. "
+                               "Nothing else could be checked.",
+                               "Check that the site answers over HTTPS without a login or a bot challenge.", url))
+        else:
+            out.append(_unreached("unread:" + label, "Crawler access", f"{label} could not be read", fetch, url))
         return None
     if r["status"] != 200:
         out.append(finding("status:" + label, "Crawler access", f"Page returns {r['status']}", "fail",
@@ -375,9 +447,12 @@ def _page_findings(pages, out):
 
 
 def _links(fetch, home, out):
-    seen, broken, checked = set(), [], 0
+    seen, broken, checked, unread = set(), [], 0, []
     for href in home["links"]:
-        url = urljoin(home["url"], href).split("#")[0]
+        try:
+            url = urljoin(home["url"], href).split("#")[0]
+        except ValueError:   # a malformed link on the page is not followed
+            continue
         if url in seen or not fetch.allowed(url) or url.rstrip("/") == home["url"].rstrip("/"):
             continue
         seen.add(url)
@@ -385,6 +460,7 @@ def _links(fetch, home, out):
             break
         r = fetch.get(url)
         if r is None:
+            unread.append(urlsplit(url).path or "/")
             continue
         checked += 1
         if r["status"] >= 400:
@@ -393,6 +469,11 @@ def _links(fetch, home, out):
         out.append(finding("links", "Crawler access", "Links from the home page", "fail" if broken else "pass",
                            ("Broken: " + ", ".join(broken)) if broken else f"{checked} internal link(s) checked, none broken.",
                            "Fix or redirect the broken links." if broken else "", ", ".join(broken)))
+    if unread:
+        out.append(finding("links-unread", "Crawler access", "Links that could not be checked", "info",
+                           f"{len(unread)} link(s) got no answer ({fetch.error or 'no answer was received'}): "
+                           + ", ".join(unread[:5]) + ". They are not counted as broken.",
+                           evidence=", ".join(unread[:5])))
 
 
 def summarise(checks):
@@ -418,7 +499,7 @@ def run(domain):
         r = fetch.get(base + "/llms.txt")
         has = bool(r and r["status"] == 200 and "<html" not in r["text"][:300].lower())
         out.append(finding("llms", "For information", "llms.txt", "info",
-                           ("Present. " if has else "Not present. ") + "Google says no special file is needed for its AI features, "
+                           ("Present. " if has else "Not present. " if r else "Could not be read. ") + "Google says no special file is needed for its AI features, "
                            "and no engine has confirmed that it reads this one, so its absence is not a fault.",
                            evidence=base + "/llms.txt"))
     for p in pages:

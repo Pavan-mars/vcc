@@ -374,7 +374,9 @@ body.signedout header,body.signedout nav,body.signedout main,body.signedout #dra
       <p class="muted">Adapters: Salesforce, Microsoft Dynamics 365, Oracle CX Sales, HubSpot, Zoho. One lead object, mapped per CRM.</p>
       <h2 style="margin-top:14px">Fit criteria</h2>
       <div class="row"><label for="minstaff">Minimum staff</label><input type="number" id="minstaff" style="width:110px" min="0">
-        <button id="savecrit">Save</button></div>
+        <label for="regions">Regions served</label><input type="text" id="regions" style="width:260px" placeholder="blank for any">
+        <button id="savecrit">Save</button><span class="muted" id="crit-msg"></span></div>
+      <p class="muted" style="margin:0">Regions the agent can recognise: United States, Canada, Europe, India, separated by commas. With any set, the agent asks the buyer where the site is, and a buyer in another recognised region is screened out. An answer it cannot read goes to sales.</p>
       <p id="crit" class="muted"></p>
       <h2 style="margin-top:14px">Lead routing · which sales team gets a qualified lead</h2>
       <form class="form" id="routef"><label>Default team<input type="text" id="rt-default"></label>
@@ -768,9 +770,12 @@ async function loadBacklog(){
     const r=await api("/api/backlog/update",{client,id:box.dataset.id,owner:f("owner").value,due:f("due").value,status:f("status").value});
     if(r.detail){f("msg").textContent=r.detail;return} loadBacklog()});
 }
-$("#taskf").onsubmit=async e=>{e.preventDefault();
-  const r=await api("/api/backlog",{client,title:$("#tk-title").value,issue:$("#tk-issue").value,owner:$("#tk-owner").value,due:$("#tk-due").value,outcome:$("#tk-outcome").value,source:$("#tk-source").value});
-  if(r.detail){$("#tk-msg").textContent=r.detail;return} e.target.reset();$("#tk-msg").textContent="Task added.";loadBacklog()};
+/* One id per submission, kept until the server answers, so a retry or a double click is recorded once. */
+const newRid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,12);
+let taskRid=null, salesRid=null;
+$("#taskf").onsubmit=async e=>{e.preventDefault(); taskRid=taskRid||newRid();
+  const r=await api("/api/backlog",{client,request_id:taskRid,title:$("#tk-title").value,issue:$("#tk-issue").value,owner:$("#tk-owner").value,due:$("#tk-due").value,outcome:$("#tk-outcome").value,source:$("#tk-source").value});
+  if(r.detail){$("#tk-msg").textContent=r.detail;return} taskRid=null;e.target.reset();$("#tk-msg").textContent="Task added.";loadBacklog()};
 async function loadKpis(){
   const d=await api("/api/kpis?client="+client); if(d.detail){$("#kpi-note").textContent=d.detail;return}
   const fmt=r=>r.value==null?"–":r.unit==="%"?r.value+"%":r.unit==="usd"?"$"+r.value:r.unit==="pts"?(r.value>0?"+":"")+r.value+" pts":r.value;
@@ -812,7 +817,7 @@ async function loadLeads(){
    ${d.question_asked?`<dt>Question asked</dt><dd>“${esc(d.question_asked)}”</dd>`:""}
    <dt>Persona</dt><dd>${esc(d.persona)}</dd><dt>Contact</dt><dd>${esc(d.name||"n/a")} ${d.email?"· "+esc(d.email):""}</dd>
    <dt>Project</dt><dd>${esc(d.problem||"")}${d.timeline?" · live by "+esc(d.timeline):""}</dd>
-   <dt>Company</dt><dd>${d.company_size??"?"} staff · ${esc(d.vertical||"?")}${d.region?" · "+esc(d.region):""}</dd><dt>Fit</dt><dd>${esc(fit)||"not scored"}${(d.rationale||[]).map(r=>`<br><span class="muted">${esc(r.criterion)}: ${esc(r.value)} · required ${esc(r.required)} · ${r.passed?"passed":"failed"}</span>`).join("")}</dd>
+   <dt>Company</dt><dd>${d.company_size??"?"} staff · ${esc(d.vertical||"?")}${d.region?" · "+esc(d.region):""}</dd><dt>Fit</dt><dd>${esc(fit)||"not scored"}${(d.rationale||[]).map(r=>`<br><span class="muted">${esc(r.criterion)}: ${esc(r.value)} · required ${esc(r.required)} · ${r.passed==null?"not decided":r.passed?"passed":"failed"}</span>`).join("")}</dd>
    ${(d.disqualifiers||[]).length?`<dt>Disqualified</dt><dd class="down">${d.disqualifiers.map(esc).join("<br>")}</dd>`:""}
    ${d.assigned_team?`<dt>Assigned team</dt><dd><b>${esc(d.assigned_team)}</b> <span class="muted">· ${esc(d.routing_reason||"")}</span>${l.overdue?' <span class="badge b-bad">past the agreed response time</span>':""}</dd>`:""}
    ${d.priority?`<dt>Priority</dt><dd><b>${d.priority.score}</b> of 100 <span class="muted">· orders the inbox, does not qualify the lead</span>${d.priority.parts.map(p=>`<br><span class="muted">${esc(p.name)}: ${p.earned} of ${p.weight} · ${esc(p.why)}</span>`).join("")}<br><span class="muted">${esc(d.priority.note)}</span></dd>`:""}
@@ -830,9 +835,9 @@ async function loadLeads(){
     const show=id=>{$$("#crmtabs button").forEach(b=>b.classList.toggle("on",b.dataset.id===id));$("#crmpv").innerHTML=`<pre>${esc(pv[id].endpoint)}\n\n${esc(JSON.stringify(pv[id].payload,null,2))}</pre>`};
     $$("#crmtabs button").forEach(b=>b.onclick=()=>show(b.dataset.id)); show(cur);
   } else $("#leadcard").innerHTML=h;
-  if($("#salesf"))$("#salesf").onsubmit=async e=>{e.preventDefault();
-    const r=await api("/api/leads/feedback",{client,id:l.id,status:$("#s-status").value,reason:$("#s-reason").value,value:$("#s-value").value});
-    if(r.detail){$("#s-msg").textContent=r.detail;return} loadLeads()};
+  if($("#salesf"))$("#salesf").onsubmit=async e=>{e.preventDefault(); salesRid=salesRid||newRid();
+    const r=await api("/api/leads/feedback",{client,request_id:salesRid,id:l.id,status:$("#s-status").value,reason:$("#s-reason").value,value:$("#s-value").value});
+    if(r.detail){$("#s-msg").textContent=r.detail;return} salesRid=null;loadLeads()};
 }
 
 /* ---------- platform ---------- */
@@ -852,7 +857,7 @@ function renderPlatform(){
     <p class="muted">Signed in as ${esc(B.user.name)} (${esc(B.user.role)}). Roles: administrator, strategist, and client (read-only, one client).</p>`;
   $("#u-client").innerHTML=B.clients.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
   if(admin())loadUsers();
-  const cr=C().criteria; $("#minstaff").value=cr.min_staff; $("#crit").textContent=`Verticals: ${cr.verticals.join(", ")||"any"}. Scopes: ${cr.scopes.join(", ")||"any"}.`;
+  const cr=C().criteria; $("#minstaff").value=cr.min_staff; $("#regions").value=(cr.regions||[]).join(", "); $("#crit").textContent=`Verticals: ${cr.verticals.join(", ")||"any"}. Scopes: ${cr.scopes.join(", ")||"any"}.`;
   const rt=C().routing||{default:"Sales team",rules:[]}; $("#rt-default").value=rt.default; $("#rt-sla").value=rt.sla_hours||24; $("#rt-rules").value=rt.rules.map(r=>`${r.field} = ${r.value} -> ${r.team}`).join("\n");
 }
 $("#routef").onsubmit=async e=>{e.preventDefault();
@@ -871,7 +876,10 @@ $("#userf").onsubmit=async e=>{e.preventDefault();
   $("#u-pass").value=""; if(r.detail){$("#u-msg").textContent=r.detail;return}
   e.target.reset();$("#u-msg").textContent="User added.";loadUsers()};
 $("#crm").onchange=async e=>{C().crm=e.target.value;await api("/api/settings",{client,crm:e.target.value});renderPlatform();loadLeads()};
-$("#savecrit").onclick=async()=>{const v=+$("#minstaff").value;C().criteria.min_staff=v;await api("/api/settings",{client,criteria:{min_staff:v}});renderFit({})};
+$("#savecrit").onclick=async()=>{const v=+$("#minstaff").value, regions=$("#regions").value.split(",").map(x=>x.trim()).filter(Boolean);
+  const r=await api("/api/settings",{client,criteria:{min_staff:v,regions}});
+  if(r.detail){$("#crit-msg").textContent=r.detail;return}
+  C().criteria.min_staff=v;C().criteria.regions=regions;$("#crit-msg").textContent="Saved.";renderFit({})};
 
 /* ---------- shell ---------- */
 function refreshTab(){({port:loadPortfolio,q:loadQuestions,ins:loadInsights,content:loadBriefs,site:loadSite,leads:loadLeads,rep:loadReport}[tab]||(()=>{}))()}
