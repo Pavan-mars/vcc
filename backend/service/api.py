@@ -28,7 +28,9 @@ from ..store import audit, db
 from ..store.db import STATE
 
 app = FastAPI(title="AEO delivery platform prototype")
-FRONTEND = Path(__file__).resolve().parents[2] / "frontend" / "index.html"
+ROOT = Path(__file__).resolve().parents[2]
+FRONTEND = ROOT / "frontend" / "index.html"
+PUBLIC = ROOT / "public"   # pitch deck and strategy document; Vercel serves this folder itself
 
 monitor_graph = monitoring.build_graph()
 content_graph = content.build_graph()
@@ -146,6 +148,16 @@ def loop_state(cid):
 @app.get("/")
 def index():
     return FileResponse(FRONTEND)
+
+
+@app.get("/deck.html")
+def deck():
+    return FileResponse(PUBLIC / "deck.html")
+
+
+@app.get("/strategy.pdf")
+def strategy():
+    return FileResponse(PUBLIC / "strategy.pdf", media_type="application/pdf")
 
 
 @app.get("/api/bootstrap")

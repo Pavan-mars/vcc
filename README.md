@@ -90,3 +90,10 @@ qualifying conversation writes a lead to it.
 Persistence (the store is in memory and resets on restart), authentication and roles, scheduled
 weekly runs, a CMS publishing adapter (publishing is a dry run),
 the Claude engine adapter (official SDK), and capture routes for Copilot and Google AI Overviews.
+
+## Pitch deck, strategy document and hosting
+
+`public/deck.html` is the pitch deck and `public/strategy.pdf` the delivery strategy; the console
+links to both from its header. `main.py` is the entry point Vercel uses, and Vercel serves
+`public/` itself. On Vercel the store lives in the memory of one function instance, so demo state
+is lost whenever that instance is recycled.
