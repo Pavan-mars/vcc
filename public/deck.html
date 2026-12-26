@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MARS × VSS: AEO delivery partnership</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap">
+<style>
+html,body{margin:0;height:100%;background:#0b1020;overflow:hidden}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#stage>section{position:absolute;inset:0;width:1920px;height:1080px;display:none}
+#stage>section.on{display:flex}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:12px;align-items:center;justify-content:center;padding:8px;font:13px Inter,Arial,sans-serif;color:#cbd5e1;background:rgba(11,16,32,.85)}
+#bar button,#bar a{font:inherit;color:#fff;background:#1d2939;border:1px solid #344054;border-radius:8px;padding:6px 12px;cursor:pointer;text-decoration:none}
+#bar button:focus-visible,#bar a:focus-visible{outline:2px solid #a5b4fc}
+@media print{html,body{overflow:visible;height:auto;background:#fff}#bar{display:none}#stage{position:static;transform:none!important;box-shadow:none;height:auto}#stage>section{display:flex;position:relative;page-break-after:always}@page{size:1920px 1080px;margin:0}}
+section{padding:128px;background:#F6F5F1;color:#101828;font-family:'Inter',Arial,sans-serif;display:flex;flex-direction:column;box-sizing:border-box}
+section.dark{background:#101828;color:#F6F5F1}
+section.accent{background:#4338CA;color:#F6F5F1}
+h1,h2,h3{font-family:'Space Grotesk',Arial,sans-serif;margin:0;font-weight:600}
+h1{font-size:120px;line-height:1.05;letter-spacing:-0.02em}
+h2{font-size:72px;line-height:1.1;letter-spacing:-0.01em}
+h3{font-size:32px;line-height:1.2}
+p{margin:0}
+.eyebrow{font-size:24px;letter-spacing:0.12em;text-transform:uppercase;color:#4338CA;font-weight:600;margin-bottom:24px}
+.dark .eyebrow{color:#A5B4FC}
+.accent .eyebrow{color:#E0E7FF}
+.lede{font-size:44px;line-height:1.3;margin-top:40px;color:#475467}
+.dark .lede{color:#D0D5DD}
+.note{font-size:32px;line-height:1.4;margin-top:40px;color:#475467}
+.dark .note{color:#D0D5DD}
+.cards{display:grid;gap:32px;margin-top:56px}
+.c2{grid-template-columns:1fr 1fr}
+.c3{grid-template-columns:1fr 1fr 1fr}
+.c4{grid-template-columns:1fr 1fr 1fr 1fr}
+.c5{grid-template-columns:1fr 1fr 1fr 1fr 1fr;gap:24px}
+.card{background:#FFFFFE;border:2px solid #E4E2DA;border-radius:20px;padding:36px;box-sizing:border-box}
+.dark .card{background:#1D2939;border-color:#344054}
+.accent .card{background:#3730A3;border-color:#6366F1}
+.t{font-size:24px;line-height:1.4;margin-top:12px;color:#475467}
+.dark .t,.accent .t{color:#E0E7FF}
+.num{font-family:'Space Grotesk',Arial,sans-serif;font-size:72px;font-weight:600;line-height:1;color:#4338CA}
+.accent .num{color:#F6F5F1}
+.phase{font-size:24px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#4338CA;margin-bottom:12px}
+.layers{display:flex;flex-direction:column;gap:16px;margin-top:56px}
+.layer{display:flex;align-items:center;gap:32px;background:#1D2939;border:2px solid #344054;border-radius:16px;padding:22px 32px;box-sizing:border-box}
+.layer h3{width:300px;flex:none;color:#A5B4FC}
+.layer .d{font-size:24px;line-height:1.35;color:#E4E7EC}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:64px;margin-top:56px;align-items:start}
+.stack{display:flex;flex-direction:column;gap:14px}
+.chip{font-size:28px;font-weight:600;background:#1D2939;border:2px solid #344054;border-radius:14px;padding:16px 28px;box-sizing:border-box}
+ul{margin:16px 0 0;padding-left:30px}
+li{font-size:24px;line-height:1.4;margin-bottom:10px;color:#475467}
+.dark li{color:#E4E7EC}
+table{width:100%;border-collapse:collapse;margin-top:48px}
+th{font-size:24px;text-align:left;color:#667085;font-weight:600;padding:14px 16px;border-bottom:3px solid #101828}
+td{font-size:24px;padding:16px;border-bottom:2px solid #DDDAD0;color:#344054}
+td.m{font-weight:600;color:#101828;font-family:'Space Grotesk',Arial,sans-serif;font-size:28px}
+.foot{position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#98A2B3}
+
+</style></head><body>
+<main id="stage" aria-live="polite">
+<section id="cover" class="dark" data-transition="fade">
+<p class="eyebrow">Delivery partnership proposal</p>
+<h1>Answer engine optimization, delivered at scale</h1>
+<p class="lede">MARS as the implementation and platform partner for the VSS Adaptive AEO programme.</p>
+<p class="foot">MARS · December 2026</p>
+</section>
+<section id="heard" data-transition="fade">
+<p class="eyebrow">What we heard</p>
+<h2>VSS owns the method. It needs a delivery engine.</h2>
+<div class="cards c4">
+<div class="card"><p class="num">200</p><p class="t">buyer questions researched for each client</p></div>
+<div class="card"><p class="num">30–50</p><p class="t">priority questions, tagged by persona, vertical and buying stage</p></div>
+<div class="card"><p class="num">6</p><p class="t">AI engines tested live, from ChatGPT to Google AI Overviews</p></div>
+<div class="card"><p class="num">5</p><p class="t">scoring pillars, with share of answer tracked every week</p></div>
+</div>
+<p class="note">The gap is execution: turning each strategy into shipped content, monitoring and qualified leads, across many clients at once.</p>
+</section>
+<section id="role" data-transition="fade">
+<p class="eyebrow">MARS’s role</p>
+<h2>Dedicated support for the whole platform</h2>
+<div class="cards c2">
+<div class="card"><h3>Front end</h3><p class="t">The AEO dashboard, client views and the qualifying agent that sits on the client’s site.</p></div>
+<div class="card"><h3>Back end</h3><p class="t">APIs, data model, weekly scheduling and separation between clients.</p></div>
+<div class="card"><h3>Agentic AI</h3><p class="t">LangGraph workflows that automate research, execution, validation and monitoring.</p></div>
+<div class="card"><h3>Integration and governance</h3><p class="t">Answer engines in, CRMs out, with review steps and performance tracking around both.</p></div>
+</div>
+</section>
+<section id="architecture" class="dark" data-transition="fade">
+<p class="eyebrow">Architecture</p>
+<h2>One platform, five layers</h2>
+<div class="layers">
+<div class="layer"><h3>Experience</h3><p class="d">AEO dashboard, client console and the on-site qualifying agent</p></div>
+<div class="layer"><h3>Service</h3><p class="d">API, client tenancy, weekly scheduling and a full audit trail</p></div>
+<div class="layer"><h3>Agents</h3><p class="d">LangGraph graphs for monitoring, content and lead qualification</p></div>
+<div class="layer"><h3>Models</h3><p class="d">Open-source LLMs on your own infrastructure, commercial models where a client prefers them</p></div>
+<div class="layer"><h3>Connectors</h3><p class="d">Six answer engines in. Salesforce, Dynamics 365, Oracle, HubSpot and Zoho out</p></div>
+</div>
+</section>
+<section id="agents" data-transition="fade">
+<p class="eyebrow">Agentic workflows</p>
+<h2>Three LangGraph agents do the repeatable work</h2>
+<div class="cards c3">
+<div class="card"><h3>Monitoring agent</h3><p class="t">Plans the probes, queries six engines in parallel, classifies each answer, scores the week and flags losses.</p></div>
+<div class="card"><h3>Content agent</h3><p class="t">Diagnoses why the brand was dropped, drafts the answer-first page, FAQ and schema, and plans placements.</p></div>
+<div class="card"><h3>Qualification agent</h3><p class="t">Talks to the AI-referred buyer, applies the client’s fit filters, then routes to CRM or screens out.</p></div>
+</div>
+<p class="note">A named reviewer approves every content change before it is published.</p>
+</section>
+<section id="models" data-transition="fade">
+<p class="eyebrow">Model strategy</p>
+<h2>Open-source first, the right model for each task</h2>
+<table>
+<tr><th>Model family</th><th>Maker</th><th>Best used for</th></tr>
+<tr><td class="m">Llama</td><td>Meta</td><td>Default orchestration and drafting</td></tr>
+<tr><td class="m">Qwen</td><td>Alibaba</td><td>Structured extraction and multilingual markets</td></tr>
+<tr><td class="m">DeepSeek</td><td>DeepSeek</td><td>Reasoning-heavy gap diagnosis</td></tr>
+<tr><td class="m">Mistral</td><td>Mistral AI</td><td>Low-latency qualification chat</td></tr>
+<tr><td class="m">Gemma</td><td>Google</td><td>Cost-efficient classification</td></tr>
+</table>
+<p class="t" style="margin-top:32px">Served on your own cloud behind one common interface, so a model is swapped by configuration. Commercial models stay available where a client asks for them.</p>
+</section>
+<section id="crm" class="dark" data-transition="fade">
+<p class="eyebrow">CRM integration</p>
+<h2>One qualified lead, any CRM</h2>
+<div class="split">
+<div><p class="note" style="margin-top:0">Every lead carries what sales needs: the source, the question the buyer asked, persona, project, fit checks and the question trail.</p>
+<p class="note">One lead object. An adapter maps it to each CRM’s own fields, so adding a CRM does not change the agents.</p></div>
+<div class="stack">
+<p class="chip">Salesforce Sales Cloud</p>
+<p class="chip">Microsoft Dynamics 365 Sales</p>
+<p class="chip">Oracle CX Sales</p>
+<p class="chip">HubSpot</p>
+<p class="chip">Zoho CRM</p>
+</div>
+</div>
+</section>
+<section id="prototype" data-transition="fade">
+<p class="eyebrow">Working prototype</p>
+<h2>Built already, running today</h2>
+<div class="cards c2">
+<div class="card"><h3>Working now</h3><ul>
+<li>Weekly probe across six engines and four markets, with a live agent trace</li>
+<li>Share of answer by question, persona, market and engine</li>
+<li>Drop detection, content brief, schema markup and placement plan</li>
+<li>Qualifying agent, fit filters and lead routing</li>
+<li>Lead mapping for five CRMs</li></ul></div>
+<div class="card"><h3>Simulated in the demo</h3><ul>
+<li>Engine answers, until API keys are added</li>
+<li>The agent model, which uses a rules fallback until a model server is connected</li>
+<li>The CRM push, a dry run until sandbox credentials are set</li></ul>
+<p class="t">The agent logic, scoring and routing are real in both modes.</p></div>
+</div>
+</section>
+<section id="demo" class="accent" data-transition="fade">
+<p class="eyebrow">The demo</p>
+<h2>Five minutes, one story</h2>
+<div class="cards c5">
+<div class="card"><p class="num">1</p><p class="t">Run the weekly probe and watch the agent work.</p></div>
+<div class="card"><p class="num">2</p><p class="t">One engine drops the brand. The score falls.</p></div>
+<div class="card"><p class="num">3</p><p class="t">The content agent diagnoses the gap and drafts the fix.</p></div>
+<div class="card"><p class="num">4</p><p class="t">Ship and re-probe. The brand is back in the answer.</p></div>
+<div class="card"><p class="num">5</p><p class="t">A referred buyer is qualified and lands in the CRM.</p></div>
+</div>
+<p class="note" style="color:#E0E7FF">The same arc as the VSS overview video, running on our build.</p>
+</section>
+<section id="roadmap" data-transition="fade">
+<p class="eyebrow">Path to production</p>
+<h2>From demo to multi-client delivery</h2>
+<div class="cards c4">
+<div class="card"><p class="phase">Now</p><h3>Demo</h3><p class="t">Both workflows end to end on simulated answers.</p></div>
+<div class="card"><p class="phase">Phase 1</p><h3>Live pilot</h3><p class="t">Live engine probes, model serving and a CRM sandbox for one client.</p></div>
+<div class="card"><p class="phase">Phase 2</p><h3>Platform</h3><p class="t">Client tenancy, scheduling, storage, sign-in and the review workflow.</p></div>
+<div class="card"><p class="phase">Phase 3</p><h3>Scale</h3><p class="t">Client onboarding kit, capture connectors, reporting and cost controls.</p></div>
+</div>
+<p class="note">Timings are set together once we have seen the current VSS platform.</p>
+</section>
+<section id="governance" data-transition="fade">
+<p class="eyebrow">Delivery governance</p>
+<h2>Controls that make it safe to scale</h2>
+<div class="cards c2">
+<div class="card"><h3>Human approval</h3><p class="t">Nothing is published for a client without a named reviewer signing it off.</p></div>
+<div class="card"><h3>Audit trail</h3><p class="t">Every probe, answer, brief and lead is stored and can be traced back.</p></div>
+<div class="card"><h3>Model evaluation</h3><p class="t">Each model is tested on extraction and drafting quality before it is used.</p></div>
+<div class="card"><h3>Data protection</h3><p class="t">Client data stays in that client’s tenancy. Open-source models keep it on your cloud.</p></div>
+</div>
+</section>
+<section id="marsfirst" class="dark" data-transition="fade">
+<p class="eyebrow">A first proof point</p>
+<h2>Run the programme on MARS itself</h2>
+<p class="note">Measure whether AI engines recommend MARS for agentic AI and software delivery transformation in North America and Europe, then apply the method to improve it.</p>
+<div class="cards c2">
+<div class="card"><h3>What VSS gains</h3><p class="t">A reference client that also built the platform, with results it can show.</p></div>
+<div class="card"><h3>What MARS gains</h3><p class="t">First-hand use of the method, and qualified enquiries from new markets.</p></div>
+</div>
+</section>
+<section id="next" class="dark" data-transition="fade">
+<p class="eyebrow">Next steps</p>
+<h2>What we need to make the pilot real</h2>
+<div class="cards c2">
+<div class="card"><h3>Platform walkthrough</h3><p class="t">The current VSS data model, APIs and what exists today.</p></div>
+<div class="card"><h3>One sample client plan</h3><p class="t">Its questions, personas and fit criteria, to load into the build.</p></div>
+<div class="card"><h3>Engine access route</h3><p class="t">The preferred way to reach each engine, including Copilot and AI Overviews.</p></div>
+<div class="card"><h3>A CRM sandbox</h3><p class="t">One environment to prove the lead hand-off end to end.</p></div>
+</div>
+</section>
+</main>
+<nav id="bar" aria-label="Slides"><a href="/">Prototype</a><a href="/strategy.pdf">Strategy document</a>
+<button id="prev" aria-label="Previous slide">←</button><span id="pos"></span><button id="next" aria-label="Next slide">→</button></nav>
+<script>
+const S=[...document.querySelectorAll("#stage>section")],stage=document.getElementById("stage");let i=Math.max(0,S.findIndex(s=>"#"+s.id===location.hash));
+function fit(){const k=Math.min(innerWidth/1920,(innerHeight-44)/1080);stage.style.transform=`translate(-50%,calc(-50% - 22px)) scale(${k})`}
+function show(n){i=Math.max(0,Math.min(S.length-1,n));S.forEach((s,j)=>s.classList.toggle("on",j===i));document.getElementById("pos").textContent=(i+1)+" / "+S.length;history.replaceState(null,"","#"+S[i].id)}
+document.getElementById("prev").onclick=()=>show(i-1);document.getElementById("next").onclick=()=>show(i+1);
+addEventListener("keydown",e=>{if(["ArrowRight","PageDown"," "].includes(e.key))show(i+1);if(["ArrowLeft","PageUp"].includes(e.key))show(i-1)});
+addEventListener("resize",fit);fit();show(i);
+</script></body></html>
