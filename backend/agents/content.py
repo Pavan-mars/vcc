@@ -42,6 +42,17 @@ def diagnose_gap(state):
     }}
 
 
+def _valid_draft(d):
+    """A model draft is used only when it has the expected shape; otherwise the rules template runs."""
+    if not isinstance(d, dict) or not isinstance(d.get("answer"), str) or not d["answer"].strip():
+        return None
+    raw = d.get("faqs") if isinstance(d.get("faqs"), list) else []
+    faqs = [{"q": f["q"].strip(), "a": f["a"].strip()} for f in raw
+            if isinstance(f, dict) and isinstance(f.get("q"), str) and isinstance(f.get("a"), str)
+            and f["q"].strip() and f["a"].strip()]
+    return {"answer": d["answer"].strip(), "faqs": faqs} if faqs else None
+
+
 def draft_brief(state):
     client = CLIENTS[state["client_id"]]
     q = next(x for x in client["questions"] if x["id"] == state["q"])
@@ -51,11 +62,11 @@ def draft_brief(state):
     user = (f"Company: {client['name']}\nFacts: {json.dumps(facts)}\nBuyer question: {q['text']}\n"
             'Return JSON: {"answer": "50-70 word direct answer naming the company", '
             '"faqs": [{"q": "...", "a": "..."}, {"q": "...", "a": "..."}, {"q": "...", "a": "..."}]}')
-    drafted = llm.agent_json(system, user, task="draft")
-    if drafted and drafted.get("answer"):
+    drafted = _valid_draft(llm.agent_json(system, user, task="draft"))
+    if drafted:
         by = llm.model_for("draft")
     else:
-        by = "rules template (no agent model connected)"
+        by = f"rules template ({llm.fallback_reason('draft')})"
         if facts:
             lead_in = "; ".join(f if f[:2].isupper() else f[0].lower() + f[1:] for f in facts[:2])
             answer = (f"{client['name']} handles this directly: {lead_in}. Buyers comparing options "

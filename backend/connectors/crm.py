@@ -67,7 +67,9 @@ def push(crm_id, lead):
         return {**result, "mode": "dry-run", "detail": "No sandbox credentials configured"}
     try:
         r = httpx.post(base.rstrip("/") + crm["path"], json=payload, timeout=20,
-                       headers={"Authorization": f"Bearer {token}"})
-        return {**result, "mode": "live", "detail": f"HTTP {r.status_code}", "response": r.text[:400]}
+                       headers={"Authorization": f"{crm.get('auth_scheme', 'Bearer')} {token}"})
+        ok = 200 <= r.status_code < 300
+        return {**result, "mode": "live" if ok else "failed", "detail": f"HTTP {r.status_code}",
+                "response": r.text[:400]}
     except Exception as exc:
         return {**result, "mode": "failed", "detail": str(exc)[:200]}

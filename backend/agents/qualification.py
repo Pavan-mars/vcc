@@ -15,7 +15,7 @@ class QualifyState(TypedDict, total=False):
     lead: dict
     crm_id: str
     fit: dict
-    outcome: str          # asking | qualified | screened_out
+    outcome: str          # asking | qualified | screened_out | delivery_failed
     reply: str
     crm_result: dict
     extracted_by: str
@@ -68,14 +68,39 @@ def _rules_extract(text):
     return found
 
 
+def _clean(found):
+    """Keep only known fields of the expected type, so odd model output cannot break scoring."""
+    out = {}
+    for k, v in (found.items() if isinstance(found, dict) else []):
+        if k not in FIELDS or v in (None, ""):
+            continue
+        if k == "company_size":
+            try:
+                v = int(str(v).replace(",", "").strip())
+            except ValueError:
+                continue
+        elif not isinstance(v, str) or not v.strip():
+            continue
+        else:
+            v = v.strip()[:300]
+            if k in ("vertical", "project_scope"):
+                v = v.lower()
+        out[k] = v
+    return out
+
+
 def extract(state):
     lead = dict(state.get("lead") or {})
     text = state["message"]
     found = llm.agent_json(
         "Extract B2B lead facts from the buyer message. Keys allowed: " + ", ".join(FIELDS) +
         ". company_size is an integer. Omit anything not stated.", text, task="extract")
-    by = llm.model_for("extract") if found else "rules extractor (no agent model connected)"
-    found = {k: v for k, v in (found or _rules_extract(text)).items() if k in FIELDS and v not in (None, "")}
+    found = _clean(found)
+    if found:
+        by = llm.model_for("extract")
+    else:
+        by = f"rules extractor ({llm.fallback_reason('extract')})"
+        found = _clean(_rules_extract(text))
     if "problem" not in lead and "problem" not in found and len(text.split()) >= 3:
         found["problem"] = text.strip()
     lead.update(found)
@@ -87,9 +112,10 @@ def score_fit(state):
     fit = {}
     if lead.get("company_size") is not None:
         fit["Company size"] = lead["company_size"] >= crit["min_staff"]
-    if lead.get("vertical"):
+    # An empty list means the client set no filter on that criterion.
+    if lead.get("vertical") and crit["verticals"]:
         fit["Vertical"] = lead["vertical"] in crit["verticals"]
-    if lead.get("project_scope"):
+    if lead.get("project_scope") and crit["scopes"]:
         fit["Project scope"] = lead["project_scope"] in crit["scopes"]
     return {"fit": fit}
 
@@ -98,7 +124,7 @@ def decide(state):
     fit, lead = state["fit"], state["lead"]
     if any(v is False for v in fit.values()):
         return "screen_out"
-    needed = ["problem", "company_size", "vertical", "project_scope", "timeline", "email"]
+    needed = ["problem", "company_size", "vertical", "project_scope", "timeline", "email", "name", "company"]
     return "ask_next" if any(not lead.get(k) for k in needed) else "route_to_crm"
 
 
@@ -120,6 +146,12 @@ def ask_next(state):
 def route_to_crm(state):
     lead = {**state["lead"], "fit": state["fit"]}
     result = crm.push(state["crm_id"], lead)
+    if result["mode"] == "failed":
+        # The CRM did not accept the lead: do not tell the buyer it reached sales, and leave the
+        # conversation open so the next message retries the push.
+        return {"lead": lead, "crm_result": result, "outcome": "delivery_failed",
+                "reply": "Thank you. I could not pass this to our sales team just now. "
+                         "Send any message and I will try again."}
     return {"lead": lead, "crm_result": result, "outcome": "qualified",
             "reply": "Thank you. I have passed this to our sales team with your details; "
                      "expect a call within one working day."}

@@ -50,7 +50,8 @@ CRMS = [
     {"id": "oracle", "name": "Oracle CX Sales", "env": "ORACLE",
      "path": "/crmRestApi/resources/latest/leads"},
     {"id": "hubspot", "name": "HubSpot", "env": "HUBSPOT", "path": "/crm/v3/objects/contacts"},
-    {"id": "zoho", "name": "Zoho CRM", "env": "ZOHO", "path": "/crm/v6/Leads"},
+    {"id": "zoho", "name": "Zoho CRM", "env": "ZOHO", "path": "/crm/v6/Leads",
+     "auth_scheme": "Zoho-oauthtoken"},
 ]
 
 CLIENTS = {

@@ -13,6 +13,8 @@ class MonitorState(TypedDict, total=False):
     client_id: str
     week: int
     only: Optional[dict]          # {"q": id, "engine": id} to re-probe a single cell
+    previous: list                # last week's stored observations, for change detection
+    questions: dict               # snapshot taken at planning, so edits cannot break a run
     plan: list
     answers: Annotated[list, operator.add]
     probes: list
@@ -24,10 +26,11 @@ class MonitorState(TypedDict, total=False):
 def plan_probes(state):
     client = CLIENTS[state["client_id"]]
     only = state.get("only") or {}
-    plan = [{"q": q["id"], "engine": e["id"], "market": m, "run": r}
-            for q in client["questions"] for e in ENGINES for m in MARKETS for r in range(RUNS_PER_CELL)
-            if only.get("q", q["id"]) == q["id"] and only.get("engine", e["id"]) == e["id"]]
-    return {"plan": plan}
+    questions = {q["id"]: dict(q) for q in client["questions"]}
+    plan = [{"q": qid, "engine": e["id"], "market": m, "run": r}
+            for qid in questions for e in ENGINES for m in MARKETS for r in range(RUNS_PER_CELL)
+            if only.get("q", qid) == qid and only.get("engine", e["id"]) == e["id"]]
+    return {"plan": plan, "questions": questions}
 
 
 def fan_out(state):
@@ -35,14 +38,13 @@ def fan_out(state):
     for item in state["plan"]:
         by_engine.setdefault(item["engine"], []).append(item)
     return [Send("probe_engine", {"client_id": state["client_id"], "week": state["week"],
-                                  "engine": eid, "items": items})
+                                  "engine": eid, "items": items, "questions": state["questions"]})
             for eid, items in by_engine.items()]
 
 
 def probe_engine(task):
-    client = CLIENTS[task["client_id"]]
     engine = next(e for e in ENGINES if e["id"] == task["engine"])
-    qs = {q["id"]: q for q in client["questions"]}
+    qs = task["questions"]
     out = []
     for item in task["items"]:
         ans = engines.probe(task["client_id"], qs[item["q"]], engine, item["market"], task["week"], item["run"])
@@ -70,23 +72,25 @@ def score(state):
 
 
 def detect_changes(state):
-    """Compare each question x engine cell's named rate with last week.
+    """Compare each question x engine cell's named rate with last week's stored observations.
 
-    A cell is flagged only when its rate falls by more than LOSS_THRESHOLD, so a probe or two
-    landing differently between runs is not reported as a loss.
+    Only probes that were also observed last week are compared, so a new question has no baseline
+    and is not flagged. A cell is flagged only when its rate falls by more than LOSS_THRESHOLD, so
+    a probe or two landing differently between runs is not reported as a loss.
     """
-    client = CLIENTS[state["client_id"]]
-    qs = {q["id"]: q for q in client["questions"]}
+    qs = state["questions"]
+    prev = {(p["q"], p["engine"], p["market"], p["run"]): p["status"] for p in state.get("previous") or []}
     cells = {}
     for p in state["probes"]:
-        cells.setdefault((p["q"], p["engine"]), []).append(p)
+        key = (p["q"], p["engine"], p["market"], p["run"])
+        if key in prev:
+            cells.setdefault((p["q"], p["engine"]), []).append((p["status"], prev[key]))
     changes, noise = [], 0
-    for (qid, eid), items in cells.items():
-        now = sum(p["status"] == "named" for p in items) / len(items)
-        before = sum(engines._sim_status(client, qs[qid], eid, p["market"], state["week"] - 1, p["run"]) == "named"
-                     for p in items) / len(items)
+    for (qid, eid), pairs in cells.items():
+        now = sum(a == "named" for a, _ in pairs) / len(pairs)
+        before = sum(b == "named" for _, b in pairs) / len(pairs)
         if before - now > LOSS_THRESHOLD:
-            changes.append({"q": qid, "engine": eid, "question": qs[qid]["short"], "samples": len(items),
+            changes.append({"q": qid, "engine": eid, "question": qs[qid]["short"], "samples": len(pairs),
                             "before": round(100 * before), "now": round(100 * now), "type": "dropped"})
         elif now != before:
             noise += 1

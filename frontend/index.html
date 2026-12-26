@@ -21,6 +21,7 @@ button:hover{border-color:#b9bfcc}
 button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
 button.pri:hover{background:#3730a3}
 button:disabled{opacity:.5;cursor:not-allowed}
+.c.unprobed{color:var(--mut);font-style:italic}
 button:focus-visible,select:focus-visible,input:focus-visible,td.c:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap}
 .b-sim{background:var(--warnbg);color:var(--warn);border:1px solid #fde68a}
@@ -282,7 +283,7 @@ h3.t{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const api=(u,b)=>fetch(u,b?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}:undefined).then(r=>r.json());
-let B, client, view="question", session, lastChanges=[], selLead=null, playing=false;
+let B, client, view="question", session, lastChanges=[], selLead=null, playing=false, sending=false;
 const C=()=>B.clients.find(c=>c.id===client);
 const engName=id=>B.engines.find(e=>e.id===id)?.name||id;
 
@@ -302,12 +303,12 @@ async function loadSoa(){
   const d=await api(`/api/soa?client=${client}&view=${view}`);
   lastChanges=d.changes||[];
   $("#loop").innerHTML=d.loop.map((s,i)=>`<li class="${s.done?"done":""}"><b>${s.done?"✓":i+1}</b>${esc(s.name)}</li>`).join("");
-  $("#spread").textContent=`${d.samples} probes · ${d.runs} runs per cell · range across runs ${Math.round(Math.min(...d.by_run))}–${Math.round(Math.max(...d.by_run))}%`;
+  $("#spread").textContent=`${d.samples} probes · ${d.runs} runs per cell · range across runs ${Math.round(Math.min(...d.by_run))}–${Math.round(Math.max(...d.by_run))}%`+(d.unprobed?` · ${d.unprobed} question(s) not probed yet`:"");
   $("#wk").textContent="week "+d.week; $("#score").textContent=Math.round(d.score)+"%";
   const dl=$("#delta"); dl.textContent=(d.delta>0?"+":"")+Math.round(d.delta)+" pts this week"; dl.className="delta "+(d.delta<0?"down":"up");
   const t=d.trend,mn=Math.min(...t)-2,mx=Math.max(...t)+2,x=i=>6+i*(248/(t.length-1)),y=v=>54-(v-mn)/(mx-mn)*46;
   $("#spark").innerHTML=`<polyline fill="none" stroke="#4338ca" stroke-width="2.5" stroke-linejoin="round" points="${t.map((v,i)=>x(i)+","+y(v)).join(" ")}"/><circle cx="${x(t.length-1)}" cy="${y(t.at(-1))}" r="4" fill="${d.delta<0?"#b91c1c":"#4338ca"}"/>`;
-  $("#run").disabled=!d.can_run; $("#run").textContent=d.can_run?"Run this week's probe":"Week "+d.week+" probe complete";
+  $("#run").disabled=!d.can_run; $("#run").textContent=d.can_run?"Run week "+d.next_week+" probe":"Probe running…";
   $("#soa-title").textContent=C().name; $("#soa-sub").textContent=C().tagline;
   $("#hint").textContent=d.aggregate?"Cells show the share of probes where the brand is named.":"A percentage is the share of that cell's probes that name the brand. Select any cell to see the answers and act on a gap.";
   let h=`<tr><th class="l"></th>${d.columns.map(c=>`<th>${esc(c)}</th>`).join("")}</tr>`;
@@ -315,8 +316,8 @@ async function loadSoa(){
     h+=`<tr><td class="l">${esc(r.label)}${r.sub?`<small>${esc(r.sub)}</small>`:""}</td>`;
     for(const c of r.cells){
       const lost=lastChanges.some(x=>x.q===r.q&&x.engine===c.engine)&&c.status!=="named";
-      const lab=d.aggregate?c.pct+"%":(lost?"✕ "+c.pct+"%":c.named===c.total?"✓":c.named?c.pct+"%":c.cited?"cited":"–");
-      const tip=`Named in ${c.named} of ${c.total} probes (${d.runs} runs in each market)`;
+      const lab=!c.total?(d.aggregate?"–":"new"):d.aggregate?c.pct+"%":(lost?"✕ "+c.pct+"%":c.named===c.total?"✓":c.named?c.pct+"%":c.cited?"cited":"–");
+      const tip=c.total?`Named in ${c.named} of ${c.total} probes (${d.runs} runs in each market)`:"Not probed yet. The next weekly run includes it.";
       h+=r.q?`<td class="c click ${c.status}" tabindex="0" role="button" title="${tip}" aria-label="${esc(r.label)}, ${engName(c.engine)}: ${c.status}" data-q="${r.q}" data-e="${c.engine}" ${lost?'style="border:2px solid #b91c1c;color:#b91c1c"':""}>${lab}</td>`
             :`<td class="c ${c.status}" title="${c.named} of ${c.total} probes named">${lab}</td>`;
     }
@@ -332,19 +333,30 @@ async function loadSoa(){
   $("#soa-msg").innerHTML=m;
 }
 $("#views").onclick=e=>{const b=e.target.closest("button");if(!b)return;view=b.dataset.v;$$("#views button").forEach(x=>x.classList.toggle("on",x===b));loadSoa()};
-$("#run").onclick=()=>{
-  $("#run").disabled=true; const tr=$("#trace"); tr.innerHTML="";
-  const es=new EventSource("/api/run/stream?client="+client);
-  es.onmessage=ev=>{const d=JSON.parse(ev.data);
-    if(d.done){es.close();lastChanges=d.changes;tr.innerHTML+=`<div>✔ run complete · ${d.summary.live} live, ${d.summary.probes-d.summary.live} simulated</div>`;loadSoa()}
-    else tr.innerHTML+=`<div><span class="n">${d.node}</span> ${esc(d.text)}</div>`;
-    tr.scrollTop=tr.scrollHeight};
-  es.onerror=()=>{es.close();tr.innerHTML+="<div>Stream ended.</div>";loadSoa()};
+$("#run").onclick=async()=>{
+  $("#run").disabled=true; const tr=$("#trace"); tr.innerHTML=""; const add=h=>{tr.innerHTML+=h;tr.scrollTop=tr.scrollHeight};
+  try{
+    const res=await fetch("/api/run/stream",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({client})});
+    if(!res.ok){add(`<div>${esc((await res.json()).detail||"The run could not start.")}</div>`);return}
+    const rd=res.body.getReader(), dec=new TextDecoder(); let buf="";
+    for(;;){
+      const {done,value}=await rd.read(); if(done)break; buf+=dec.decode(value,{stream:true});
+      for(let i;(i=buf.indexOf("\n\n"))>=0;){
+        const line=buf.slice(0,i); buf=buf.slice(i+2); if(!line.startsWith("data: "))continue;
+        const d=JSON.parse(line.slice(6));
+        if(d.cancelled) add("<div>Run cancelled: the demo was reset while it was in progress.</div>");
+        else if(d.done){lastChanges=d.changes;add(`<div>✔ run complete · ${d.summary.live} live, ${d.summary.probes-d.summary.live} simulated</div>`)}
+        else add(`<div><span class="n">${esc(d.node)}</span> ${esc(d.text)}</div>`);
+      }
+    }
+  }catch(err){add("<div>The stream ended before the run finished.</div>")}
+  finally{loadSoa()}
 };
 
 async function openCell(q,e){
   const dr=$("#drawer"); dr.classList.add("open"); dr.innerHTML="Loading…";
   const d=await api(`/api/cell?client=${client}&q=${q}&engine=${e}`);
+  if(d.detail){dr.innerHTML=`<div class="row"><h3>Not available</h3><div class="sp"></div><button id="dx">Close</button></div><p class="muted">${esc(d.detail)}. It may have been removed from the question list.</p>`;$("#dx").onclick=()=>dr.classList.remove("open");return}
   const gap=d.probes.some(p=>p.status!=="named");
   dr.innerHTML=`<div class="row"><h3>${esc(d.engine)}</h3><div class="sp"></div><button id="dx">Close</button></div>
    <div style="font-weight:600">${esc(d.question.text)}</div><div class="muted">${esc(d.question.persona)} · ${esc(d.question.stage)}</div>
@@ -354,11 +366,14 @@ async function openCell(q,e){
   $("#dx").onclick=()=>dr.classList.remove("open");
   const H=t=>`<h2 style="font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin-top:16px">${t}</h2>`;
   const draw=b=>{
+    if(b&&b.detail){$("#briefbox").innerHTML=`<div class="alert">${esc(b.detail)}</div>`;return}
+    if(!b&&!d.probes.length){$("#briefbox").innerHTML=`<div class="muted">This question has not been probed yet. Run the weekly probe to collect its answers.</div>`;return}
     if(!b){$("#briefbox").innerHTML=gap?`<button class="pri" id="mkbrief">Generate content brief</button>`:`<div class="good">The brand is named in every market for this cell.</div>`;
       if(gap)$("#mkbrief").onclick=async()=>{$("#briefbox").innerHTML="Content agent working…";draw(await api("/api/brief",{client,q,engine:e}));loadSoa()};return}
     let act="";
     if(b.status==="draft") act=`<div class="row"><input type="text" id="reviewer" value="MARS reviewer" aria-label="Reviewer name"><button class="pri" id="approve">Approve brief</button></div><div class="muted" style="margin-top:6px">Nothing is published until a reviewer approves.</div>`;
     if(b.status==="approved") act=`<div class="good">Approved by ${esc(b.approved_by)} at ${esc(b.approved_at)}.</div><button class="pri" id="ship">Publish and re-probe</button>`;
+    if(b.status==="shipped") act=`<div class="alert"><b>Published, not yet verified.</b> ${b.reprobe?`The re-probe found the brand named in ${b.reprobe.named} of ${b.reprobe.total} answers.`:"The re-probe has not completed."} Engines can take days to weeks to reflect a change.</div><button class="pri" id="ship">Re-probe again</button><div class="muted">Publishing: ${esc(b.publish?.mode)}. ${esc(b.publish?.detail)}.</div>`;
     if(b.status==="verified") act=`<div class="good"><b>Back in the answer.</b> Approved by ${esc(b.approved_by)}. Share of answer ${Math.round(b.before)}% → ${Math.round(b.after)}%.${b.simulated?" Re-probe is simulated in demo mode; live engines take days to weeks to reflect a change.":""}</div><div class="muted">Publishing: ${esc(b.publish.mode)}. ${esc(b.publish.detail)}.</div>`;
     $("#briefbox").innerHTML=`${H("Content agent · brief "+esc(b.id)+" · "+esc(b.status))}
      <div class="steps">${b.trace.map(n=>`<span>${n}</span>`).join("")}</div>
@@ -370,7 +385,8 @@ async function openCell(q,e){
      <b>Placement plan</b>${b.placements.map(p=>`<div class="ans"><b>${esc(p.where)}</b>\n${esc(p.action)}</div>`).join("")}
      <div class="muted" style="margin:8px 0">Drafted by: ${esc(b.drafted_by)}.</div>${act}`;
     if(b.status==="draft")$("#approve").onclick=async()=>{draw(await api("/api/brief/approve",{client,id:b.id,reviewer:$("#reviewer").value.trim()}));loadSoa()};
-    if(b.status==="approved")$("#ship").onclick=async()=>{draw(await api("/api/ship",{client,id:b.id}));loadSoa()};
+    if(b.status==="approved"||b.status==="shipped")$("#ship").onclick=async()=>{$("#ship").disabled=true;const r=await api("/api/ship",{client,id:b.id});
+      if(r.detail){$("#briefbox").insertAdjacentHTML("beforeend",`<div class="alert">${esc(r.detail)}</div>`)}else draw(r);loadSoa()};
   };
   draw(d.brief);
 }
@@ -379,18 +395,18 @@ async function openCell(q,e){
 async function loadQuestions(){
   const Q=await api("/api/questions?client="+client);
   $("#q-sub").textContent=`${Q.length} priority questions for ${C().name}, each probed on ${B.engines.length} engines in ${B.markets.length} markets.`;
-  $("#qtable").innerHTML=`<tr><th>Question</th><th>Persona</th><th>Stage</th><th></th></tr>`+Q.map(q=>`<tr><td>${esc(q.text)}</td><td>${esc(q.persona)}</td><td>${esc(q.stage)}</td><td><button data-id="${q.id}" aria-label="Remove question: ${esc(q.short)}">Remove</button></td></tr>`).join("");
+  $("#qtable").innerHTML=`<tr><th>Question</th><th>Persona</th><th>Stage</th><th></th></tr>`+Q.map(q=>`<tr><td>${esc(q.text)}${q.probed?"":' <span class="badge b-sim">not probed yet</span>'}</td><td>${esc(q.persona)}</td><td>${esc(q.stage)}</td><td><button data-id="${esc(q.id)}" aria-label="Remove question: ${esc(q.short)}">Remove</button></td></tr>`).join("");
   $$("#qtable button").forEach(b=>b.onclick=async()=>{const r=await api("/api/questions/delete",{client,id:b.dataset.id});$("#q-msg").textContent=r.detail||"";await boot()});
 }
 $("#qform").onsubmit=async e=>{e.preventDefault();
   const r=await api("/api/questions",{client,text:$("#q-text").value,persona:$("#q-persona").value,stage:$("#q-stage").value});
   if(r.detail){$("#q-msg").textContent=r.detail;return}
-  $("#q-text").value="";$("#q-msg").textContent="Added. It is now on the share-of-answer grid.";await boot()};
+  $("#q-text").value="";$("#q-msg").textContent="Added. It is probed in the next weekly run; until then its cells read 'new'.";await boot()};
 
 /* ---------- content actions ---------- */
 async function loadBriefs(){
   const L=await api("/api/briefs?client="+client);
-  const tag={draft:"b-sim",approved:"b-neu",verified:"b-live"}, lab={draft:"Draft · awaiting approval",approved:"Approved · ready to publish",verified:"Published · re-probe confirmed"};
+  const tag={draft:"b-sim",approved:"b-neu",shipped:"b-neu",verified:"b-live"}, lab={draft:"Draft · awaiting approval",approved:"Approved · ready to publish",shipped:"Published · not yet verified",verified:"Published · re-probe confirmed"};
   $("#btable").innerHTML=L.length?`<tr><th>Brief</th><th>Question</th><th>Engine</th><th>Status</th><th>Reviewer</th><th>Result</th><th></th></tr>`+L.map(b=>`<tr><td>${esc(b.id)}</td><td>${esc(b.question)}</td><td>${esc(b.engine_name)}</td><td><span class="badge ${tag[b.status]}">${lab[b.status]}</span></td><td>${esc(b.approved_by||"")}</td><td>${b.after!=null?Math.round(b.before)+"% → "+Math.round(b.after)+"%":""}</td><td><button data-q="${b.q}" data-e="${b.engine}">Open</button></td></tr>`).join("")
     :`<tr><td class="muted">No briefs yet. Run the weekly probe, then select a gap on the share-of-answer grid.</td></tr>`;
   $$("#btable button").forEach(x=>x.onclick=()=>openCell(x.dataset.q,x.dataset.e));
@@ -438,20 +454,24 @@ function newBuyer(){
 }
 function bubble(w,t){const d=document.createElement("div");d.className="m "+w;d.textContent=t;$("#chat").append(d);$("#chat").scrollTop=1e6}
 function renderFit(fit,lead={}){
-  const cr=C().criteria, rows=[["Company size",lead.company_size!=null?lead.company_size+" staff":"min "+cr.min_staff],["Vertical",lead.vertical||cr.verticals.join(", ")],["Project scope",lead.project_scope||cr.scopes.join(", ")]];
+  const cr=C().criteria, rows=[["Company size",lead.company_size!=null?lead.company_size+" staff":"min "+cr.min_staff],["Vertical",lead.vertical||cr.verticals.join(", ")||"any"],["Project scope",lead.project_scope||cr.scopes.join(", ")||"any"]];
   $("#fits").innerHTML=rows.map(([k,v])=>`<div class="fit ${fit[k]===true?"pass":fit[k]===false?"fail":""}"><b>${k}</b><span>${esc(v)} ${fit[k]===true?"✓":fit[k]===false?"✕":""}</span></div>`).join("");
 }
 async function send(text){
-  bubble("u",text);
-  const r=await api("/api/chat",{client,session,message:text,question_asked:C().sample_question});
+  if(sending)return; sending=true; $("#msg").disabled=true;   // one turn at a time
+  bubble("u",text); let r;
+  try{r=await api("/api/chat",{client,session,message:text,question_asked:C().sample_question})}
+  finally{sending=false; $("#msg").disabled=false}
+  if(r.detail){bubble("a","That message could not be processed: "+r.detail);return}
   bubble("a",r.reply); renderFit(r.fit||{},r.lead||{});
-  $("#qtrace").innerHTML=(r.trace||[]).map(n=>`<span>${n}</span>`).join("")||"<span>closed</span>";
+  $("#qtrace").innerHTML=(r.trace||[]).map(n=>`<span>${esc(n)}</span>`).join("")||"<span>closed</span>";
   $("#qby").textContent=r.extracted_by?"Extraction: "+r.extracted_by:"";
   if(r.outcome==="qualified") $("#outcome").innerHTML=`<div class="out q">AI-QUALIFIED LEAD<small>Routed to ${esc(r.crm.crm)} (${esc(r.crm.mode)}) · see tab 5</small></div>`;
   if(r.outcome==="screened_out") $("#outcome").innerHTML=`<div class="out s">SCREENED OUT<small>Outside the client's criteria. No sales time spent.</small></div>`;
-  if(r.outcome!=="asking") loadLeads();
+  if(r.outcome==="delivery_failed") $("#outcome").innerHTML=`<div class="out s">CRM PUSH FAILED<small>${esc(r.crm.crm)} did not accept the lead (${esc(r.crm.detail)}). Not recorded as routed; send another message to retry.</small></div>`;
+  if(r.outcome==="qualified"||r.outcome==="screened_out") loadLeads();
 }
-$("#chatf").onsubmit=e=>{e.preventDefault();const t=$("#msg").value.trim();if(!t||playing)return;$("#msg").value="";send(t)};
+$("#chatf").onsubmit=e=>{e.preventDefault();const t=$("#msg").value.trim();if(!t||playing||sending)return;$("#msg").value="";send(t)};
 $("#newbuyer").onclick=newBuyer;
 const SCRIPTS={
  northfield:{q:["Line 3 retrofit stalled at commissioning.","We're a food manufacturer with 240 staff.","We need it live by Q2.","I'm Dana Reyes from Harbor Foods, dana.reyes@harborfoods.example"],
@@ -470,7 +490,7 @@ async function loadLeads(){
   const L=await api("/api/leads?client="+client);
   if(!L.length){$("#leadlist").innerHTML="No leads yet. Run a buyer through the pipeline tab.";$("#leadcard").innerHTML=`<h3 class="t">Qualified. Routed. Ready for the sales team.</h3><p class="muted">Select a lead to see the record and how it maps to each CRM.</p>`;return}
   if(!L.some(l=>l.id===selLead)) selLead=L[0].id;
-  $("#leadlist").innerHTML=L.map(l=>`<button class="lead ${l.id===selLead?"on":""}" data-id="${l.id}"><b>${esc(l.lead.company||l.lead.vertical||"Unknown company")}</b> <span class="badge ${l.outcome==="qualified"?"b-live":"b-bad"}">${l.outcome==="qualified"?"AI-qualified":"Screened out"}</span><br><span class="muted">${esc(l.lead.problem||"")} · ${l.at}</span></button>`).join("");
+  $("#leadlist").innerHTML=L.map(l=>`<button class="lead ${l.id===selLead?"on":""}" data-id="${esc(l.id)}"><b>${esc(l.lead.company||l.lead.vertical||"Unknown company")}</b> <span class="badge ${l.outcome==="qualified"?"b-live":"b-bad"}">${l.outcome==="qualified"?"AI-qualified":"Screened out"}</span><br><span class="muted">${esc(l.lead.problem||"")} · ${esc(l.at)}</span></button>`).join("");
   $$("#leadlist .lead").forEach(b=>b.onclick=()=>{selLead=b.dataset.id;loadLeads()});
   const l=L.find(x=>x.id===selLead), d=l.lead, fit=Object.entries(d.fit||{}).map(([k,v])=>(v?"✓ ":"✕ ")+k).join("   ");
   let h=`<div class="row"><h3 class="t">${esc(d.company||"New lead")}</h3><span class="badge ${l.outcome==="qualified"?"b-live":"b-bad"}">${l.outcome==="qualified"?"AI-qualified":"Screened out · not sent to CRM"}</span></div>
@@ -499,7 +519,7 @@ function renderPlatform(){
   $("#engs").innerHTML=`<tr><th>Engine</th><th>Access</th><th>Status</th><th>Note</th></tr>`+B.engines.map(e=>`<tr><td><b>${esc(e.name)}</b></td><td>${esc(e.access)}</td><td><span class="badge ${e.mode==="live"?"b-live":"b-sim"}">${e.mode}</span></td><td class="muted">${esc(e.note||(e.mode==="live"?"API key found":"Set the API key to probe live"))}</td></tr>`).join("");
   $("#routes").innerHTML=`<tr><th>Task</th><th>Preferred model</th><th>Running on</th></tr>`+B.routes.map(r=>`<tr><td><b>${esc(r.task)}</b></td><td>${esc(r.preferred)}</td><td><span class="badge ${r.using==="rules fallback"?"b-sim":"b-live"}">${esc(r.using)}</span></td></tr>`).join("");
   $("#crm").innerHTML=B.crms.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join(""); $("#crm").value=C().crm;
-  const cr=C().criteria; $("#minstaff").value=cr.min_staff; $("#crit").textContent=`Verticals: ${cr.verticals.join(", ")}. Scopes: ${cr.scopes.join(", ")}.`;
+  const cr=C().criteria; $("#minstaff").value=cr.min_staff; $("#crit").textContent=`Verticals: ${cr.verticals.join(", ")||"any"}. Scopes: ${cr.scopes.join(", ")||"any"}.`;
 }
 $("#crm").onchange=async e=>{C().crm=e.target.value;await api("/api/settings",{client,crm:e.target.value});loadLeads()};
 $("#savecrit").onclick=async()=>{const v=+$("#minstaff").value;C().criteria.min_staff=v;await api("/api/settings",{client,criteria:{min_staff:v}});renderFit({})};

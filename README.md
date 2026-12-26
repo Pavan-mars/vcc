@@ -62,6 +62,18 @@ Every question, engine and market cell is probed several times (`AEO_RUNS_PER_CE
 reported as a rate. A loss is flagged only when a cell's rate falls by more than 25 points, so a
 probe landing differently between runs is not reported as a loss.
 
+Each weekly run compares against the previous week's stored observations, and a week's score is
+frozen once the next run starts, so adding or removing a question never rewrites history. A new
+question reads "new" on the grid until the next run probes it. A brief is marked verified only when
+the re-probe names the brand; until then it stays "published, not yet verified".
+
+## Access
+
+There is no sign-in. The console is a single-operator prototype meant to run on localhost: do not
+expose the port to a network. The API refuses requests from other origins, and anything that
+launches probes or changes state is a POST. Set CRM credentials only for a sandbox org, because a
+qualifying conversation writes a lead to it.
+
 ## Layout
 
 | Layer | Code |

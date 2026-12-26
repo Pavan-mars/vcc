@@ -84,7 +84,15 @@ def agent_chat(system, user, task=None, timeout=90.0):
     out = chat(AGENT_BASE_URL, model,
                [{"role": "system", "content": system}, {"role": "user", "content": user}],
                api_key=AGENT_API_KEY, timeout=timeout)
+    _state["last_error"] = out.get("error")
     return out.get("text")
+
+
+def fallback_reason(task=None):
+    """Why a task ran on rules: no model to call, or a model call that failed or was unusable."""
+    if not model_for(task):
+        return "no agent model connected"
+    return "model call failed: " + _state["last_error"] if _state.get("last_error") else "model output was not usable"
 
 
 def agent_json(system, user, task=None):

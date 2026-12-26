@@ -8,7 +8,9 @@ from ..config import BASELINE_WEEK, CLIENTS
 
 STATE = {}
 PER_CLIENT = {"week": lambda c: BASELINE_WEEK, "crm": lambda c: c["crm"], "leads": lambda c: [],
-              "shipped": lambda c: [], "briefs": lambda c: [], "changes": lambda c: []}
+              "shipped": lambda c: [], "briefs": lambda c: [], "changes": lambda c: [],
+              "scores": lambda c: {},   # week -> share of answer, frozen once the week has passed
+              "qseq": lambda c: max([int(q["id"][1:]) for q in c["questions"]] or [0])}
 
 
 def ensure_client(cid):
@@ -17,8 +19,9 @@ def ensure_client(cid):
 
 
 def reset():
+    epoch = STATE.get("epoch", 0) + 1   # a run started before the reset must not commit after it
     STATE.clear()
-    STATE.update({"runs": {}, "sessions": {}, "seq": 0})
+    STATE.update({"runs": {}, "sessions": {}, "seq": 0, "epoch": epoch, "running": set()})
     for cid in CLIENTS:
         ensure_client(cid)
 
