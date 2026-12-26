@@ -16,7 +16,7 @@ It shows the two VSS components working end to end on LangGraph agents:
 .\run.ps1
 ```
 
-Then open http://localhost:8765. Two demo clients are seeded: an illustrative manufacturer-side
+Then open http://localhost:8770. Two demo clients are seeded: an illustrative manufacturer-side
 client and MARS as its own first client.
 
 ## What is real and what is simulated
