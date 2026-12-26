@@ -731,7 +731,7 @@ $("#client").onchange=e=>{client=e.target.value;lastChanges=[];selLead=null;$("#
 $("#reset").onclick=async()=>{await api("/api/reset",{});lastChanges=[];selLead=null;$("#drawer").classList.remove("open");$("#trace").textContent="Idle. Run the weekly probe to watch the LangGraph agent work.";await boot();loadLeads()};
 (async()=>{
   const s=await api("/api/session");
-  if(!s.user){showLogin(s.configured?"":NOT_SET_UP);return}
+  if(!s.user){showLogin(s.detail||(s.configured?"":NOT_SET_UP));return}
   document.body.classList.remove("signedout");
   tab=s.user.role==="client"?"soa":"port"; await boot(); goTab(tab);
 })();

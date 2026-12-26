@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 
 from .. import config
@@ -50,6 +51,8 @@ STATUS_LABEL = {"draft": "draft, awaiting approval", "approved": "approved, read
 LOCK = threading.RLock()          # guards check-then-change sequences on shared state
 _session_locks = {}               # one lock per buyer conversation, so a turn is processed once
 
+STORAGE_DOWN = "Storage is not reachable just now. Try again shortly."
+OFFLINE_PATHS = {"/api/session", "/api/logout"}   # answered from memory when storage is down
 OPEN_PATHS = {"/api/login", "/api/session", "/api/logout", "/api/public/chat"}
 ADMIN_PATHS = ("/api/users", "/api/reset")
 STAFF_PATHS = ("/api/audit", "/api/discover")   # internal working detail, not for client accounts
@@ -81,7 +84,7 @@ def commit(change):
             try:
                 snapshot.sync()
             except Exception as exc:
-                raise HTTPException(503, "Storage is not reachable just now. Try again shortly.") from exc
+                raise HTTPException(503, STORAGE_DOWN) from exc
             try:
                 result = change()
             except HTTPException as exc:
@@ -89,7 +92,7 @@ def commit(change):
             try:
                 saved = snapshot.save(strict=True)
             except Exception as exc:
-                raise HTTPException(503, "Storage is not reachable just now. Try again shortly.") from exc
+                raise HTTPException(503, STORAGE_DOWN) from exc
             if saved:
                 if refused:
                     raise refused
@@ -128,22 +131,33 @@ def caller_of(request):
     return chain[-hops] if hops > 0 and len(chain) >= hops else direct
 
 
+def _sync():
+    with LOCK:
+        snapshot.sync()
+
+
 @app.middleware("http")
 async def guard(request: Request, call_next):
     """Same-origin check, sign-in, role limits, and a save after every change."""
     path = request.url.path
     is_api = path.startswith("/api/")
-    if path != "/":
+    # Storage calls can wait on a connection, so they run on a worker thread: the event loop
+    # stays free to serve the page and to answer other requests while one is in progress.
+    if not _boot["ready"] and not await run_in_threadpool(ensure_started) and path != "/":
+        # No store has been loaded, so nothing can be answered from memory either: accounts,
+        # clients and the signing key all live in storage. The page itself is a static file.
+        return JSONResponse({"detail": STORAGE_DOWN}, status_code=503)
+    if path != "/" and _boot["ready"]:
         # Pick up what other instances wrote, for every page that reads the store (pages, the
         # staff documents and the public chat page included). When storage cannot be reached,
-        # sign-in and sign-out still answer from memory; everything else says so plainly.
+        # an existing session and sign-out still answer from memory; everything else says so
+        # plainly, a new sign-in included, since an account may have changed since the last read.
         try:
-            with LOCK:
-                snapshot.sync()
+            await run_in_threadpool(_sync)
         except Exception as exc:
             print(f"[storage] sync failed: {type(exc).__name__}: {exc}"[:300])
-            if path not in OPEN_PATHS or path == "/api/public/chat":
-                return JSONResponse({"detail": "Storage is not reachable just now. Try again shortly."}, status_code=503)
+            if path not in OFFLINE_PATHS:
+                return JSONResponse({"detail": STORAGE_DOWN}, status_code=503)
     if is_api:
         origin = request.headers.get("origin")
         site = request.headers.get("sec-fetch-site")
@@ -242,10 +256,48 @@ def start():
             reset_state(claims=False)   # another worker starting on the same empty store may hold one
         auth.ensure_secret()
         auth.seed_admin()
+        if auth.configured() and not any(u["role"] == "admin" for u in snapshot.USERS.values()):
+            # Another worker holds the claim to create the administrator and has not saved it yet.
+            # Not ready until the account can be loaded, or the claim lapses and this one makes it.
+            raise RuntimeError("the administrator account is not available yet")
         snapshot.save()
+        auth.seed_saved()
 
 
-start()
+START_RETRY_SECONDS = 3
+_boot = {"ready": False, "tried": None}
+_boot_lock = threading.Lock()   # one start attempt at a time
+
+
+def ensure_started():
+    """Start the store if it has not started yet. False while storage cannot be reached.
+
+    When storage is down as the server comes up, the server still comes up: it holds no store,
+    answers every request that needs one with a plain message, and tries again on a later request
+    (at most once every few seconds). It must not seed a fresh store in memory meanwhile, because
+    saving that once storage returned would overwrite what is really stored."""
+    if _boot["ready"]:
+        return True
+    if not _boot_lock.acquire(blocking=False):
+        return False   # another request is making the attempt right now; this one does not queue
+    try:
+        if _boot["ready"]:
+            return True
+        if _boot["tried"] is not None and time.monotonic() - _boot["tried"] < START_RETRY_SECONDS:
+            return False
+        try:
+            start()
+        except Exception as exc:
+            _boot["tried"] = time.monotonic()
+            print(f"[storage] start-up did not complete: {type(exc).__name__}: {exc}"[:300])
+            return False
+        _boot["ready"] = True
+        return True
+    finally:
+        _boot_lock.release()
+
+
+ensure_started()
 
 
 def client_or_404(cid):

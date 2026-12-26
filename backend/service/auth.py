@@ -20,6 +20,7 @@ COOKIE = "aeo_session"
 SESSION_SECONDS = 12 * 3600
 _failures = {}   # (username, caller address) -> times of recent failed sign-ins
 _state = {"configured": True}
+_pending = {}    # a generated administrator account that has not reached storage yet
 
 
 def _hash(password, salt):
@@ -50,6 +51,11 @@ def seed_admin():
         return
     if any(u["role"] == "admin" for u in USERS.values()):
         return
+    if _pending:
+        # An earlier start made the account and recorded its password, but the save did not go
+        # through. Use that account again instead of skipping it or making a second password.
+        USERS.update(_pending)
+        return
     if not persist.durable():
         # A generated password could not be recorded anywhere an operator can read, and each
         # instance would make its own. Sign-in stays off until AEO_ADMIN_PASSWORD is set.
@@ -78,7 +84,13 @@ def seed_admin():
               "sign-in is disabled. Set AEO_ADMIN_PASSWORD and restart.")
         return
     set_user(username, password, "admin", name="MARS delivery lead")
+    _pending[username] = USERS[username]
     print(f"[auth] Created admin user '{username}'. Its generated password is in .env")
+
+
+def seed_saved():
+    """Start-up saved the store, so a generated administrator is no longer waiting to be saved."""
+    _pending.clear()
 
 
 def configured():
